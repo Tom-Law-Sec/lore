@@ -1,0 +1,15 @@
+{
+  "name": "lore-visual",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lore Phase 1 Playwright visual-regression baselines (plan §7). @playwright/test is pinned exactly for deterministic diffs.",
+  "scripts": {
+    "test": "playwright test",
+    "test:update": "playwright test --update-snapshots",
+    "test:headed": "playwright test --headed",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

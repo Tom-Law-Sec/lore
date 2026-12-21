@@ -1,0 +1,522 @@
+/* Lore UI primitives (Phase 1 task 3). Design tokens live in tokens.css.
+   Each primitive matches the reference images (docs/reference/) + Gemini Q1-Q10.
+   Box models are derived from pixel analysis of the 2x reference PNGs. */
+
+/* ---------------------------------------------------------------- Button
+   Chunky 3D CTA (lore-02/03/05). A 2px border in the fill colour (invisible on
+   the filled variants — the fill runs to the edge) plus a 4px darker bottom
+   "lip". With 14px vertical padding and 15px/1.2 label text that yields a 48px
+   visual fill + 4px lip = 52px total, matching the reference CTAs.
+   Press = translateY(4px) + lip->0 over 80ms (user-initiated => excluded CLS).
+   Label text is a FIXED dark/white per variant (NOT --ink): --ink inverts in
+   dark mode and would fail contrast on amber. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 14px 20px;
+  border-radius: var(--radius-button);
+  border-style: solid;
+  border-width: var(--border-w);
+  border-bottom-width: var(--border-bottom-w);
+  font-family: var(--font-body);
+  font-weight: 900;
+  font-size: 15px;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    transform var(--press-duration) ease,
+    border-bottom-width var(--press-duration) ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(var(--press-translate));
+  border-bottom-width: 0;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn svg {
+  flex: none; /* Lucide icon renders at 1em; keep it from shrinking. */
+}
+
+.btn-amber {
+  background: var(--amber);
+  color: #2b2d42;
+  border-color: var(--amber);
+  border-bottom-color: var(--amber-shadow);
+}
+
+.btn-teal {
+  background: var(--teal);
+  color: #ffffff;
+  border-color: var(--teal);
+  border-bottom-color: var(--teal-shadow);
+}
+
+.btn-ghost {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+  border-bottom-color: var(--line);
+}
+
+/* ---------------------------------------------------------------- Card
+   App card (Gemini Q2): 16px radius, 2px --line border, 4px bottom lip. */
+.card {
+  background: var(--surface);
+  border: var(--border-w) solid var(--line);
+  border-bottom-width: var(--border-bottom-w);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+}
+
+.card.clickable {
+  cursor: pointer;
+}
+
+.card-title {
+  font-size: var(--text-heading);
+  font-weight: 800;
+  margin: 0 0 var(--space-2);
+}
+
+.card-body {
+  font-size: var(--text-body);
+}
+
+/* ---------------------------------------------------------------- Chip
+   Selectable filter chip (lore-02/07). Selected = teal fill/border. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-4);
+  border-radius: 999px;
+  border: var(--border-w) solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm);
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background var(--press-duration) ease,
+    border-color var(--press-duration) ease;
+}
+
+.chip.selected {
+  background: var(--teal);
+  border-color: var(--teal);
+  color: #ffffff;
+}
+
+/* ---------------------------------------------------------------- Checkbox
+   Native checkbox with a teal accent (lore-03) so it stays accessible. */
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  font-size: var(--text-body);
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkbox input {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  accent-color: var(--teal);
+  cursor: pointer;
+}
+
+.checkbox input:disabled {
+  cursor: not-allowed;
+}
+
+.checkbox:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------- TextInput
+   Teal border, --teal-tint fill on focus (lore-02/04). */
+.text-input {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.text-input-label {
+  font-size: var(--text-caption);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.text-input-field {
+  min-height: var(--touch-target);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-w) solid var(--teal);
+  border-radius: var(--radius-button);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  transition: background var(--press-duration) ease;
+}
+
+.text-input-field::placeholder {
+  color: var(--muted);
+}
+
+.text-input-field:focus {
+  background: var(--teal-tint);
+}
+
+.text-input-field:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------- ProgressBar
+   --correct fill on a --line track (lore-04). */
+.progress {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--correct);
+  transition: width var(--press-duration) ease;
+}
+
+/* ---------------------------------------------------------------- Badge
+   Proof badges + FREE/PAID tags (lore-04/07). Small uppercase pill. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-3);
+  border-radius: 999px;
+  font-size: var(--text-caption);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.badge-neutral {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.badge-teal {
+  background: var(--teal-tint-2);
+  color: var(--teal-shadow);
+}
+
+.badge-amber {
+  background: var(--cream);
+  color: var(--amber-text);
+}
+
+.badge-green {
+  background: var(--correct-sheet);
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- Tile
+   Stat tile (lore-05): tinted block, big value + small caption. */
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 96px;
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+}
+
+.tile-value {
+  font-size: var(--text-heading);
+  font-weight: 900;
+}
+
+.tile-label {
+  font-size: var(--text-caption);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.tile-teal {
+  background: var(--teal-tint-2);
+}
+.tile-teal .tile-value {
+  color: var(--teal-shadow);
+}
+
+.tile-amber {
+  background: var(--cream);
+}
+.tile-amber .tile-value {
+  color: var(--amber-text);
+}
+
+.tile-green {
+  background: var(--correct-sheet);
+}
+.tile-green .tile-value {
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- Icon
+   Lucide icons render at 1em and inherit currentColor; size with font-size and
+   colour with color on the parent. No component-specific CSS needed. */
+
+/* ---------------------------------------------------------------- Gallery
+   Dev landing page layout (plan §4.5). */
+.gallery {
+  padding: var(--space-4);
+}
+
+.gallery h1 {
+  font-size: var(--text-display);
+  margin-bottom: var(--space-1);
+}
+
+.gallery-note {
+  color: var(--muted);
+  font-size: var(--text-body-sm);
+  margin: 0 0 var(--space-6);
+}
+
+.gallery-section {
+  margin-bottom: var(--space-8);
+}
+
+.gallery-section h2 {
+  font-size: var(--text-heading);
+  margin-bottom: var(--space-3);
+}
+
+.gallery-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+/* Vertical stack with breathing room between items (Gemini review
+   2026-12-19: the two gallery ProgressBar bars were touching and read as
+   one split bar). */
+.gallery-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.gallery-icons {
+  font-size: 28px;
+  color: var(--ink);
+  gap: var(--space-4);
+}
+
+/* Pip showcase (task 5): 8 state cards + a trigger demo. Card chrome mirrors
+   the pip-states.html showcase grid (2px border + 4px bottom lip), but with the
+   app's 16px radius (Q2: 20px is only the reference showcase). */
+.gallery-pip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.gallery-pip-card {
+  border: 2px solid var(--line);
+  border-bottom-width: 4px;
+  border-radius: 16px;
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  text-align: center;
+}
+
+.gallery-pip-label {
+  font-size: var(--text-caption);
+  font-weight: 800;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.gallery-pip-demo {
+  border: 2px solid var(--line);
+  border-bottom-width: 4px;
+  border-radius: 16px;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* ---------------------------------------------------------------- Path entry
+   Minimal lore-01 (plan §6.2, Phase 2 task 3): Pip + START hero, then one
+   coloured unit banner per unit with its lessons as 72px circular nodes. The
+   full Path (XP bar, hearts, streaks, unlocking, node states) is Phase 3.
+   Unit colours + node fills come from the seed course data via inline style. */
+.path {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.path-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+}
+
+/* START is an <A> link styled as the chunky amber button; strip the default
+   anchor decoration/colour so .btn-amber reads as a button. */
+a.btn,
+.path-start {
+  text-decoration: none;
+}
+
+.path-start {
+  min-width: 160px;
+}
+
+.path-unit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Unit banner: a coloured bar (unit colour via inline style) with the unit
+   eyebrow, title and native-script title. Text colour is set inline for
+   contrast (readable_on). */
+.unit-banner {
+  border-radius: var(--radius-card);
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.unit-banner-eyebrow {
+  font-size: var(--text-caption);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.85;
+}
+
+.unit-banner-title {
+  font-size: var(--text-heading);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.unit-banner-ja {
+  font-size: var(--text-body-sm);
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+/* Lesson nodes: a vertical column of 72px circles (the "path"). Fill + text
+   colour come from inline style (unit colour). */
+.unit-nodes {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.node {
+  width: var(--node-diameter);
+  height: var(--node-diameter);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  border: var(--border-w) solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18);
+  transition:
+    transform var(--press-duration) ease,
+    box-shadow var(--press-duration) ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.node:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0.18);
+}
+
+.node-label {
+  font-size: var(--text-body);
+  font-weight: 900;
+  line-height: 1;
+}
+
+/* ---------------------------------------------------------------- Lesson stub
+   Phase 2 task 3 routing stub (task 4 builds the real player). */
+.lesson-stub {
+  padding: var(--space-6) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+
+.lesson-stub-note {
+  color: var(--muted);
+  font-size: var(--text-body-sm);
+  margin: 0;
+}
+
+.lesson-stub-id {
+  font-weight: 800;
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- Not found
+   Router fallback (plan §6). */
+.not-found {
+  padding: var(--space-8) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+
+.not-found a {
+  color: var(--teal-shadow);
+  font-weight: 800;
+}

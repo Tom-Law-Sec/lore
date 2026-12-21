@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Install the prebuilt release for an unprivileged Linux user.
+set -euo pipefail
+umask 077
+cd -- "$(dirname -- "$0")"
+fail(){ printf '%s\n' "$*" >&2; exit 1; }
+[[ $EUID != 0 ]] || fail "Run as your dedicated Lore user, without sudo."
+[[ $(uname -sm) == 'Linux x86_64' ]] || fail "Use the Linux x86_64 bundle."
+for cmd in openssl curl python3 install; do command -v "$cmd" >/dev/null || fail "Install $cmd first."; done
+[[ -x lore-api && -f web/index.html ]] || fail "Extract the server release, then run its install.sh."
+mode=${1:---local}
+origin=${2:-}
+port=${LORE_PORT:-8880}
+[[ $port =~ ^[1-9][0-9]{3,4}$ && $port -le 65535 && $port -ge 1024 ]] || fail "Invalid LORE_PORT"
+case "$mode" in
+  --tailscale)
+    command -v tailscale >/dev/null || fail 'Install Tailscale and sign in first.'
+    origin=https://$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')
+    ;;
+  --local|--foreground) origin='' ;;
+  --https) [[ -n $origin ]] || fail "Supply the public HTTPS origin." ;;
+  *) fail 'Usage: ./install.sh [--local | --tailscale | --https https://learn.example.org | --foreground]' ;;
+esac
+if [[ -n $origin ]]; then
+  [[ $origin =~ ^https://[a-z0-9][a-z0-9.-]*[a-z0-9](:[1-9][0-9]{0,4})?$ ]] || fail 'Supply a lowercase HTTPS origin without a trailing slash.'
+fi
+root="$HOME/.local/share/lore"
+cfg="$HOME/.config/lore"
+unit="$HOME/.config/systemd/user/lore.service"
+if [[ $mode != --foreground ]]; then
+  systemctl --user show-environment >/dev/null || fail 'Start a user systemd session or use --foreground.'
+  if [[ -e $unit ]] && ! grep -Fxq '# Managed by Lore installer' "$unit"; then fail 'Existing unrelated lore.service found.';fi
+fi
+if ! curl -fsS --max-time 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then :
+elif [[ $mode == --foreground ]] || ! systemctl --user is-active --quiet lore.service; then fail "Port in use. Set LORE_PORT.";fi
+install -d -m700 "$cfg" "$root" "$root/accounts" "$root/data"
+key="$cfg/access.key"
+if [[ ! -e $key ]]; then
+  (set -C; openssl rand -hex 32 > "$key")
+fi
+chmod 600 "$key"
+grep -Eq '^[0-9a-f]{64}$' "$key" || fail 'Invalid access key. Preserve it and check the installation.'
+stage=$(mktemp -d "$root/release.XXXXXXXX")
+install -m700 lore-api "$stage/lore-api"
+cp -R web "$stage/web"
+if [[ -d scripts ]]; then cp -R scripts "$stage/scripts";fi
+ln -s "$stage" "$stage.link"
+mv -Tf "$stage.link" "$root/current"
+printf 'Your private access key is in %s\n' "$key"
+if [[ $mode == --foreground ]]; then
+  cd "$root/data"
+  unset LORE_ORIGIN LORE_UNIX_SOCKET
+  export LORE_DATABASE_URL="sqlite://lore.db?mode=rwc" LORE_KEY_FILE="$key" LORE_WEB_DIST="$stage/web"
+  exec "$stage/lore-api" "127.0.0.1:$port"
+fi
+mkdir -p "$(dirname "$unit")"
+cat > "$unit" <<UNIT
+# Managed by Lore installer
+[Unit]
+Description=Lore private learning server
+After=network.target
+
+[Service]
+WorkingDirectory=%h/.local/share/lore/data
+ExecStart=%h/.local/share/lore/current/lore-api 127.0.0.1:$port
+Environment=LORE_WEB_DIST=%h/.local/share/lore/current/web
+Environment=LORE_DATABASE_URL=sqlite://lore.db?mode=rwc
+Environment=LORE_KEY_FILE=%h/.config/lore/access.key
+Environment=PATH=%h/.cargo/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+TasksMax=256
+Restart=on-failure
+RestartSec=5
+UNIT
+if [[ -n $origin ]]; then echo "Environment=LORE_ORIGIN=$origin" >> "$unit";fi
+printf '\n[Install]\nWantedBy=default.target\n' >> "$unit"
+systemctl --user daemon-reload
+systemctl --user enable lore.service
+systemctl --user restart lore.service
+curl -fsS --retry 8 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$port/health" >/dev/null
+if [[ $mode == --tailscale ]]; then
+  tailscale serve --bg "http://127.0.0.1:$port"
+fi
+echo "Open ${origin:-http://127.0.0.1:$port}"
+echo 'For subscription sign-in install the official tools and follow the README.'

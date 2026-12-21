@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FFB020" />
+    <title>Lore</title>
+    <link data-trunk rel="inline" href="access.js" />
+    <link data-trunk rel="inline" href="team.js" />
+    <link data-trunk rel="css" href="styles/team.css" />
+    <link data-trunk rel="css" href="styles/practice.css" />
+    <link data-trunk rel="inline" href="progress.js" />
+    <link data-trunk rel="inline" href="player.js" />
+    <link data-trunk rel="inline" href="voice.js" />
+    <link data-trunk rel="inline" href="courses.js" />
+    <link data-trunk rel="copy-file" href="public/rust-demos.json" data-target-path="." />
+    <link data-trunk rel="inline" href="lecture.js" />
+    <link data-trunk rel="css" href="styles/lecture.css" />
+    <!-- wasm-opt must accept what rustc emits for wasm32 by default (bulk memory etc.). -->
+    <link data-trunk rel="rust" data-wasm-opt="z" data-wasm-opt-params="--enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals" />
+    <link data-trunk rel="css" href="styles/fonts.css" />
+    <link data-trunk rel="css" href="styles/tokens.css" />
+    <link data-trunk rel="css" href="styles/style.css" />
+    <link data-trunk rel="css" href="styles/components.css" />
+    <link data-trunk rel="css" href="styles/shell.css" />
+    <link data-trunk rel="css" href="styles/pip.css" />
+    <link data-trunk rel="css" href="styles/lesson.css" />
+    <link data-trunk rel="css" href="styles/screens.css" />
+    <link data-trunk rel="css" href="styles/voice.css" />
+    <!-- PWA assets. Manifest at dist root; fonts + icons copied to dist/ with
+         stable names (the service worker precaches them); sw.js at dist root. -->
+    <link data-trunk rel="copy-file" href="public/manifest.webmanifest" data-target-path="." />
+    <link data-trunk rel="copy-file" href="public/sw.js" data-target-path="." />
+    <link data-trunk rel="copy-dir" href="public/fonts" />
+    <link data-trunk rel="copy-dir" href="public/icons" />
+    <link data-trunk rel="copy-dir" href="public/vendor" />
+    <link data-trunk rel="copy-dir" href="public/kana" />
+    <link rel="manifest" href="manifest.webmanifest" />
+  </head>
+  <body>
+    <!-- Register the service worker (PWA offline app-shell, plan §6). Guarded so
+         non-browser/SSR contexts and browsers without SW support are unaffected.
+         Registered at the root path; the site is served from / by Caddy. -->
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          const swUrl = location.pathname.startsWith('/lore') ? '/lore/sw.js' : '/sw.js';
+          navigator.serviceWorker
+            .register(swUrl)
+            .catch((err) => console.warn('Lore: service worker registration failed', err));
+        });
+      }
+    </script>
+  </body>
+</html>

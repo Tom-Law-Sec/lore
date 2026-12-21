@@ -1,0 +1,441 @@
+/* Lore app shell (Phase 1 task 4, plan §4.2). Design tokens in tokens.css.
+   Layout + chrome for TopBar / BottomTabBar / AppShell, matched to lore-01.
+   Box models derived from pixel analysis of the 2x reference PNG. */
+
+/* ---------------------------------------------------------------- AppShell
+   Flex column filling the dynamic viewport inside the .lore-app canvas. The
+   top bar and tab bar are fixed-height; the content area scrolls between them.
+   .lore-app already supplies max-width:430px + centring + surface background. */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app-content {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* ---------------------------------------------------------------- TopBar
+   Gemini Q2: height 56px, 1px --line bottom border, padding 0 16px.
+   Gemini Q1 order: course pill (left), then flame / gem / bolt (right). */
+.topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: var(--topbar-height);
+  padding: 0 var(--space-4);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+/* Course pill: a red 日 kanji + ink "JP" inside a bordered rounded pill.
+   Measured ~62x36px @1x in lore-01. */
+.course-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  text-decoration: none;
+  color: inherit;
+}
+
+.course-kanji {
+  color: #ff5a5f; /* the Japanese "sun" character, red per lore-01 */
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.course-code {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+/* Stats: icon-only (no numeric values in the reference), spread across the
+   remaining width. space-around in a flex:1 container reproduces the measured
+   lore-01 centres (flame ~x147, gem ~x242, bolt ~x330 @1x). */
+.topbar-stats {
+  flex: 1;
+  margin-left: var(--space-6);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+}
+
+.topbar-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1); /* icon ↔ count spacing */
+  font-size: 22px; /* Lucide renders at 1em; colour via currentColor */
+  line-height: 1;
+}
+
+/* Numeric count beside each stat icon (Gemini review 2026-12-19: lore-01 shows
+   12 / 340 / 5, not icon-only). Flame + gem counts inherit the stat colour;
+   the bolt count uses --amber-shadow (#D98A00) for contrast on the white bar,
+   per the reference pixel sample. Wired to real state in Phase 3. */
+.topbar-stat-count {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.stat-flame { color: #ff7a45; }
+.stat-gem   { color: #14b8a6; }
+.stat-bolt  { color: #ffb020; }
+.stat-bolt .topbar-stat-count { color: #d98a00; }
+
+/* ---------------------------------------------------------------- BottomTabBar
+   Gemini Q2: height 68px (+ safe-area inset), 1px --line top border, 5 equal
+   tabs. Active pill: radius 12px, 2px --amber border, --cream fill, --amber-text
+   label. Tab icon colours are pixel-confirmed COLORED (not muted). */
+.tabbar {
+  flex: none;
+  display: flex;
+  /* 68px of tab content plus the home-indicator safe area. */
+  height: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px));
+  /* Vertical + horizontal breathing room so the active pill's bottom border
+     isn't flush against the viewport bottom (Gemini review 2026-12-19; the
+     lore-01 reference shows the pill lifted off the bottom edge). The
+     home-indicator safe area stacks on top of the base 6px bottom padding. */
+  padding: 6px 4px;
+  padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.tab {
+  flex: 1; /* 5 equal tabs */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0; /* allow shrink below content width */
+  padding: 6px 0;
+  border: 2px solid transparent; /* reserves the active-pill border width */
+  border-radius: var(--radius-tab);
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tab-icon {
+  display: inline-flex;
+  font-size: 24px; /* Lucide icon size */
+  line-height: 1;
+}
+
+.tab-icon svg {
+  width: 1em;
+  height: 1em;
+}
+
+/* Per-tab icon colours (currentColor drives the Lucide stroke). */
+.tab-path    { color: #ffb020; }
+.tab-study   { color: #ff7a45; }
+.tab-library { color: #14b8a6; }
+.tab-me      { color: #7c5cff; }
+/* .tab-pip uses its own SVG fills (dark body + amber beak). */
+
+.tab-label {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--muted); /* inactive label */
+}
+
+/* Active tab: cream pill, amber border, dark-amber label. */
+.tab-active {
+  background: var(--cream);
+  border-color: var(--amber);
+}
+
+.tab-active .tab-label {
+  color: var(--amber-text);
+}
+
+/* Custom Pip-head tab icon (simplified; full Pip lands in task 5). */
+.pip-head {
+  width: 1em;
+  height: 1em;
+  display: block;
+}
+
+/* ---------------------------------------------------------------- Course switcher dropdown */
+.course-switcher-wrap {
+  position: relative;
+  flex: none;
+}
+
+.course-pill-btn {
+  cursor: pointer;
+  font-family: var(--font-body);
+}
+
+.course-chevron {
+  display: inline-flex;
+  font-size: 14px;
+  color: var(--muted);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.course-chevron-open {
+  transform: rotate(180deg);
+}
+
+.course-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(20, 22, 31, 0.22);
+}
+
+.course-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(300px, calc(100vw - 32px));
+  padding: 10px;
+  border: var(--border-w) solid var(--line);
+  border-bottom-width: var(--border-bottom-w);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: 0 12px 28px rgba(20, 22, 31, 0.16);
+  z-index: 50;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.97);
+  transform-origin: top left;
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 180ms;
+}
+
+.course-menu-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.course-menu-eyebrow {
+  margin: 2px 6px 8px;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.course-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.course-menu-item {
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: 8px 10px;
+  border: var(--border-w) solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-body);
+}
+
+.course-menu-item-active {
+  background: var(--teal-tint);
+  border-color: var(--teal);
+}
+
+.course-menu-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.course-menu-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.course-menu-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.course-menu-meta {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.course-menu-check {
+  color: var(--teal-shadow);
+  font-size: 18px;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.course-menu-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 8px 4px;
+}
+
+.course-menu-new {
+  min-height: var(--touch-target);
+  padding: 8px 10px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 900;
+  text-decoration: none;
+}
+
+.course-menu-plus {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 2px dashed var(--line);
+  color: var(--teal-shadow);
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .course-chevron,
+  .course-menu,
+  .streak-popover {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------- v8 Real Streak & Streak Saves popover */
+.topbar-stats-real {
+  position: relative;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.topbar-stat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-family: var(--font-body);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.topbar-stat-btn:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.streak-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(296px, calc(100vw - 32px));
+  padding: 14px;
+  border: var(--border-w) solid var(--line);
+  border-bottom-width: var(--border-bottom-w);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: 0 12px 28px rgba(20, 22, 31, 0.16);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.streak-pop-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.streak-pop-icon {
+  font-size: 24px;
+  line-height: 1;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.streak-pop-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.streak-pop-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.streak-pop-divider {
+  height: 1px;
+  background: var(--line);
+}
+
+.streak-pop-saved {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--cream);
+  color: var(--amber-text);
+  font-size: 12px;
+  font-weight: 800;
+}

@@ -1,0 +1,345 @@
+[
+  {
+    "title": "Work with text and slices",
+    "subtitle": "Read part of a value without copying it or breaking a character.",
+    "lessons": [
+      {
+        "name": "Borrow a piece of text",
+        "chapter": "02:47:45",
+        "intro": "A String owns its text. A string slice, written &str, borrows a stretch of text. Use a slice when you only need to read a part of a longer message.",
+        "code": "fn main() {\n    let text = String::from(\"red blue\");\n    let first: &str = &text[0..3];\n    println!(\"{first}\");\n}",
+        "trace": "The range starts at byte 0 and stops just before byte 3. A byte is a unit of stored data. Each English letter in this example uses one byte. Positions 0, 1 and 2 hold r, e and d. The space at position 3 stays outside the slice.",
+        "output": "red",
+        "wrong": [
+          "red blue",
+          "blue"
+        ],
+        "question": "Which type describes the borrowed text?",
+        "answer": "&str",
+        "alts": [
+          "String",
+          "i32"
+        ],
+        "change": "Would 0..4 include the space?",
+        "why": "Yes. Position 3 is now inside the range.",
+        "other": "No",
+        "practice": "Borrow the second word from position 4 to the end using 4.. and display both words in reverse order separated by a space.",
+        "solution": "fn main() {\n    let text = String::from(\"red blue\");\n    let first: &str = &text[0..3];\n    let second = &text[4..];\n    println!(\"{second} {first}\");\n}",
+        "expected": "blue red",
+        "result_note": "The slice stops before the space. The rest of the text is still available through text."
+      },
+      {
+        "name": "Count bytes and characters",
+        "chapter": "07:39:31",
+        "intro": "Rust stores text using UTF-8, a way to represent letters and other symbols with bytes. One Unicode character can take several bytes. That is why a byte position does not always identify a whole character.",
+        "code": "fn main() {\n    let text = \"café\";\n    println!(\"{} {}\", text.len(), text.chars().count());\n}",
+        "trace": "The operation len counts bytes. The operation chars gives you Unicode scalar values one at a time and count counts them. The first three letters each take one byte. This é uses two. That makes five bytes for four scalar values. Some visible symbols can contain several scalar values.",
+        "output": "5 4",
+        "wrong": [
+          "4 4",
+          "5 5"
+        ],
+        "question": "Which operation counts bytes?",
+        "answer": "len",
+        "alts": [
+          "chars",
+          "count"
+        ],
+        "change": "Is a slice ending between the two bytes of é valid?",
+        "why": "No. A text slice must start and end at character boundaries.",
+        "other": "Yes",
+        "practice": "Use two copies of é as the text and print the character count before the byte count.",
+        "solution": "fn main() {\n    let text = \"éé\";\n    println!(\"{} {}\", text.chars().count(), text.len());\n}",
+        "expected": "2 4",
+        "result_note": "The counts differ by one because the last character uses two bytes. The other three use one each."
+      },
+      {
+        "name": "Read words without guessing positions",
+        "chapter": "03:17:59",
+        "intro": "A line of text can contain several spaces between words. Instead of counting positions, split the text wherever there is whitespace. This includes spaces, tabs and line breaks.",
+        "code": "fn main() {\n    let line = \"red   blue\";\n    for word in line.split_whitespace() {\n        println!(\"{word}\");\n    }\n}",
+        "trace": "The for loop receives one borrowed word at a time. The three spaces separate the words without producing empty words. Each call to println! starts a fresh line. You can apply chars().count() to each word separately.",
+        "output": "red\nblue",
+        "wrong": [
+          "red blue",
+          "red\n\nblue"
+        ],
+        "question": "What separates the words in this example?",
+        "answer": "Spaces",
+        "alts": [
+          "The letter e",
+          "Quotation marks"
+        ],
+        "change": "Would a fourth space produce an extra word?",
+        "why": "No. Consecutive spaces form one gap.",
+        "other": "Yes",
+        "practice": "Display each word followed by a space and its character count on the same line.",
+        "solution": "fn main() {\n    let line = \"red   blue\";\n    for word in line.split_whitespace() {\n        println!(\"{word} {}\", word.chars().count());\n    }\n}",
+        "expected": "red 3\nblue 4",
+        "result_note": "The gap separates the words. It adds no empty line to the output."
+      },
+      {
+        "name": "Pass part of an array to a function",
+        "chapter": "03:17:59",
+        "intro": "A slice can borrow numbers too. The type &[i32] means a borrowed sequence of integers. Its length can vary, so the same function can work on a whole array or just part of it.",
+        "code": "fn sum(values: &[i32]) -> i32 {\n    let mut result = 0;\n    for n in values {\n        result += *n;\n    }\n    result\n}\nfn main() {\n    let a = [2, 4, 6, 8];\n    println!(\"{}\", sum(&a[1..3]));\n}",
+        "trace": "The range includes positions 1 and 2, which hold 4 and 6. The loop borrows each number. The star reads its value so we can add it to result. The function returns 10 and the original array stays available.",
+        "output": "10",
+        "wrong": [
+          "20",
+          "18"
+        ],
+        "question": "Which two numbers are included?",
+        "answer": "4 and 6",
+        "alts": [
+          "2 and 4",
+          "6 and 8"
+        ],
+        "change": "What does sum(&a) return?",
+        "why": "20. Borrowing the whole array includes all four numbers.",
+        "other": "10",
+        "practice": "Print the sums of the first two and last two entries separated by a space. Call sum twice.",
+        "solution": "fn sum(values: &[i32]) -> i32 {\n    let mut result = 0;\n    for n in values {\n        result += *n;\n    }\n    result\n}\nfn main() {\n    let a = [2, 4, 6, 8];\n    println!(\"{} {}\", sum(&a[..2]), sum(&a[2..]));\n}",
+        "expected": "6 14",
+        "result_note": "The function only adds the two borrowed entries, 4 and 6. The first and last entries never reach it."
+      }
+    ]
+  },
+  {
+    "title": "Describe data with types",
+    "subtitle": "Group named facts, describe alternatives and handle missing values.",
+    "lessons": [
+      {
+        "name": "Give related values names",
+        "chapter": "03:40:04",
+        "intro": "A struct groups related values and gives each a name called a field. This avoids remembering what a position such as .0 means. Here a rectangle has two fields, width and height.",
+        "code": "struct Rectangle {\n    width: i32,\n    height: i32,\n}\nfn main() {\n    let r = Rectangle {\n        width: 3,\n        height: 4,\n    };\n    println!(\"{}\", r.width * r.height);\n}",
+        "trace": "The struct declaration describes the shape of the data. The next use of Rectangle creates one actual rectangle. A dot lets you read a named field. Multiplying the width by the height gives the area.",
+        "output": "12",
+        "wrong": [
+          "7",
+          "34"
+        ],
+        "question": "Which expression reads the width?",
+        "answer": "r.width",
+        "alts": [
+          "r.height",
+          "Rectangle"
+        ],
+        "change": "If the width doubles, what happens to the area?",
+        "why": "It doubles. The height stays the same while the width changes from 3 to 6.",
+        "other": "It stays the same",
+        "practice": "Also calculate the perimeter by adding width and height, then multiplying the sum by 2. Print area and perimeter separated by a space.",
+        "solution": "struct Rectangle {\n    width: i32,\n    height: i32,\n}\nfn main() {\n    let r = Rectangle {\n        width: 3,\n        height: 4,\n    };\n    println!(\"{} {}\", r.width * r.height, 2 * (r.width + r.height));\n}",
+        "expected": "12 14",
+        "result_note": "The area is 3 times 4. The program displays the calculated number, not the two fields separately."
+      },
+      {
+        "name": "Attach a calculation to a type",
+        "chapter": "05:16:42",
+        "intro": "A method is a function called on a value. Write impl before a type name to define operations for that type. The name self refers to the value on which a method was called.",
+        "code": "struct Square {\n    side: i32,\n}\nimpl Square {\n    fn new(side: i32) -> Self {\n        Self { side }\n    }\n    fn area(&self) -> i32 {\n        self.side * self.side\n    }\n}\nfn main() {\n    let s = Square::new(4);\n    println!(\"{}\", s.area());\n}",
+        "trace": "Square::new is an associated function. It creates a square without needing one first. Self means Square here. The shorter spelling Self { side } uses the parameter for the field of the same name. The method area borrows the square with &self and multiplies its side by itself.",
+        "output": "16",
+        "wrong": [
+          "8",
+          "4"
+        ],
+        "question": "Which call needs an existing square?",
+        "answer": "s.area()",
+        "alts": [
+          "Square::new(4)",
+          "Self"
+        ],
+        "change": "Can you use s after calling area?",
+        "why": "Yes. The method only borrows it.",
+        "other": "No",
+        "practice": "Add a method called perimeter that borrows self and returns four times the side. Use a square of side 3 and print its area and perimeter.",
+        "solution": "struct Square {\n    side: i32,\n}\nimpl Square {\n    fn new(side: i32) -> Self {\n        Self { side }\n    }\n    fn perimeter(&self) -> i32 {\n        4 * self.side\n    }\n    fn area(&self) -> i32 {\n        self.side * self.side\n    }\n}\nfn main() {\n    let s = Square::new(3);\n    println!(\"{} {}\", s.area(), s.perimeter());\n}",
+        "expected": "9 12",
+        "result_note": "The method multiplies the side by itself. With a side of 4 that gives 16."
+      },
+      {
+        "name": "Represent one of several possibilities",
+        "chapter": "04:02:52",
+        "intro": "An enum lists the forms a value may take. Each form is called a variant. A switch can be Off or On with a brightness level. Only the On variant needs a number.",
+        "code": "enum Light {\n    Off,\n    On(i32),\n}\nfn show(light: Light) {\n    match light {\n        Light::Off => println!(\"off\"),\n        Light::On(level) => println!(\"{level}\"),\n    }\n}\nfn main() {\n    show(Light::Off);\n    show(Light::On(3));\n}",
+        "trace": "The two colons select a variant of Light. The match checks which variant arrived. For On, the pattern gives its number the local name level. The first call uses Off and the second carries the number 3.",
+        "output": "off\n3",
+        "wrong": [
+          "3\noff",
+          "off\noff"
+        ],
+        "question": "Which variant carries a number?",
+        "answer": "On",
+        "alts": [
+          "Off",
+          "Light"
+        ],
+        "change": "Can you create Off with a brightness number?",
+        "why": "No. The declaration gives Off no stored data.",
+        "other": "Yes",
+        "practice": "Add a Dim variant without a number. Match it by printing dim and call show with Dim between the existing calls.",
+        "solution": "enum Light {\n    Off,\n    Dim,\n    On(i32),\n}\nfn show(light: Light) {\n    match light {\n        Light::Dim => println!(\"dim\"),\n        Light::Off => println!(\"off\"),\n        Light::On(level) => println!(\"{level}\"),\n    }\n}\nfn main() {\n    show(Light::Off);\n    show(Light::Dim);\n    show(Light::On(3));\n}",
+        "expected": "off\ndim\n3",
+        "result_note": "Each call chooses one branch. The first prints a word and the second prints the number carried by On."
+      },
+      {
+        "name": "Handle a missing value",
+        "chapter": "04:13:46",
+        "intro": "A lookup can fail to find anything. Rust uses Option to express that possibility. Some holds a value and None means there is no value. In Option<i32> the possible value is an integer.",
+        "code": "fn show(n: Option<i32>) {\n    match n {\n        Some(value) => println!(\"{value}\"),\n        None => println!(\"missing\"),\n    }\n}\nfn main() {\n    show(Some(0));\n    show(None);\n}",
+        "trace": "The first call supplies a number. Zero is still a value, so the Some branch prints it. Only the second call goes to the None branch. This lets you distinguish a real measurement of zero from a missing measurement.",
+        "output": "0\nmissing",
+        "wrong": [
+          "missing\nmissing",
+          "0\n0"
+        ],
+        "question": "What represents an absent number?",
+        "answer": "None",
+        "alts": [
+          "Some(0)",
+          "0"
+        ],
+        "change": "Does Some(-1) contain a number?",
+        "why": "Yes. A negative number is still present.",
+        "other": "No",
+        "practice": "Make the Some branch print double the supplied value. Call show with Some(4) followed by None.",
+        "solution": "fn show(n: Option<i32>) {\n    match n {\n        Some(value) => println!(\"{}\", value * 2),\n        None => println!(\"missing\"),\n    }\n}\nfn main() {\n    show(Some(4));\n    show(None);\n}",
+        "expected": "8\nmissing",
+        "result_note": "The first lookup supplies a real zero. The second has no number to display."
+      },
+      {
+        "name": "Handle one pattern at a time",
+        "chapter": "04:44:43",
+        "intro": "A match handles every possibility. When you need an action only for one pattern, if let checks it once. A while let repeats the same check until the pattern stops matching.",
+        "code": "fn main() {\n    let mut next = Some(2);\n    while let Some(n) = next {\n        println!(\"{n}\");\n        next = if n > 1 { Some(n - 1) } else { None };\n    }\n    if let None = next {\n        println!(\"done\");\n    }\n}",
+        "trace": "The loop takes the number out of Some and calls it n. After printing 2 it stores Some(1). After printing 1 it stores None. The next check stops the loop. The final if let sees None and prints done once.",
+        "output": "2\n1\ndone",
+        "wrong": [
+          "2\n1\n0",
+          "2\ndone"
+        ],
+        "question": "Which construct repeats the check?",
+        "answer": "while let",
+        "alts": [
+          "if let",
+          "None"
+        ],
+        "change": "Why does the loop stop?",
+        "why": "The value becomes None. It no longer matches Some(n).",
+        "other": "It printed one number",
+        "practice": "Start at 3 and include zero in the countdown before setting next to None. Keep the final message.",
+        "solution": "fn main() {\n    let mut next = Some(3);\n    while let Some(n) = next {\n        println!(\"{n}\");\n        next = if n > 0 { Some(n - 1) } else { None };\n    }\n    if let None = next {\n        println!(\"done\");\n    }\n}",
+        "expected": "3\n2\n1\n0\ndone",
+        "result_note": "Two and one come from the loop. The final message comes from the separate check after the loop stops."
+      }
+    ]
+  },
+  {
+    "title": "Work with collections",
+    "subtitle": "Store a changing list, look up values by name and process a sequence.",
+    "lessons": [
+      {
+        "name": "Grow a list of numbers",
+        "chapter": "07:59:52",
+        "intro": "An array has a fixed length. A vector is a list that can grow and shrink. The spelling vec! creates a vector from the values inside square brackets. Like an array, its first position is zero.",
+        "code": "fn main() {\n    let mut values = vec![3, 6];\n    values.push(9);\n    println!(\"{} {}\", values[1], values.len());\n}",
+        "trace": "The push operation adds 9 to the end. Position 1 still contains 6. The length is now 3. Direct indexing requires a valid position. If you are unsure, get returns an Option containing a reference when the position exists.",
+        "output": "6 3",
+        "wrong": [
+          "9 3",
+          "3 2"
+        ],
+        "question": "Which operation adds a new value?",
+        "answer": "push",
+        "alts": [
+          "len",
+          "get"
+        ],
+        "change": "What would values.get(3) return here?",
+        "why": "None. The last valid position is 2.",
+        "other": "Some",
+        "practice": "Append 12 too. Print the last value followed by the new length, using len() - 1 as the last index.",
+        "solution": "fn main() {\n    let mut values = vec![3, 6];\n    values.push(9);\n    values.push(12);\n    println!(\"{} {}\", values[values.len() - 1], values.len());\n}",
+        "expected": "12 4",
+        "result_note": "The second value stays at 6 when 9 is appended. Only the length increases to 3."
+      },
+      {
+        "name": "Remove a value and keep the rest",
+        "chapter": "07:59:52",
+        "intro": "The pop operation removes the last item from a vector. It returns Some with the item or None for an empty list. To read the remaining values without consuming the vector, loop over a reference to it.",
+        "code": "fn main() {\n    let mut values = vec![2, 4, 6];\n    if let Some(last) = values.pop() {\n        println!(\"{last}\");\n    }\n    for n in &values {\n        println!(\"{n}\");\n    }\n}",
+        "trace": "The removed value is 6, so the if let prints 6 first. The loop then visits 2 and 4 in their original order. Because the loop borrows values, you can still use the vector after it ends.",
+        "output": "6\n2\n4",
+        "wrong": [
+          "2\n4\n6",
+          "6"
+        ],
+        "question": "Which item does pop remove?",
+        "answer": "The last item",
+        "alts": [
+          "The first item",
+          "Every item"
+        ],
+        "change": "What happens if the vector is empty?",
+        "why": "The if let body is skipped. There is no last item to print.",
+        "other": "It prints zero",
+        "practice": "Keep the first line showing the removed item. Replace the loop’s individual prints with a running sum and print it once with the label Sum. Use the format Sum = 6.",
+        "solution": "fn main() {\n    let mut values = vec![2, 4, 6];\n    if let Some(last) = values.pop() {\n        println!(\"{last}\");\n    }\n    let mut sum = 0;\n    for n in &values {\n        sum += *n;\n    }\n    println!(\"Sum = {sum}\");\n}",
+        "expected": "6\nSum = 6",
+        "result_note": "The last value appears first because it was removed and printed before the loop began."
+      },
+      {
+        "name": "Look up a value by name",
+        "chapter": "08:29:00",
+        "intro": "A hash map stores pairs. A key is the name you look up and the value is what you find. The use line brings HashMap into reach from Rust’s standard library. Two colons separate parts of the path.",
+        "code": "use std::collections::HashMap;\nfn main() {\n    let mut counts = HashMap::new();\n    let key = String::from(\"red\");\n    counts.insert(key, 3);\n    if let Some(n) = counts.get(\"red\") {\n        println!(\"{n}\");\n    }\n}",
+        "trace": "The insert call transfers ownership of the String key into the map. The get call borrows the stored value. A successful lookup gives Some with a reference to 3. A missing key would give None. Inserting the same key again replaces its value.",
+        "output": "3",
+        "wrong": [
+          "red",
+          "0"
+        ],
+        "question": "Which call looks up a value?",
+        "answer": "get",
+        "alts": [
+          "insert",
+          "new"
+        ],
+        "change": "Can you still use the original String named key after insert?",
+        "why": "No. The map now owns it.",
+        "other": "Yes",
+        "practice": "Insert a second entry for red with value 5 before the lookup. Print the new value and the map length on one line.",
+        "solution": "use std::collections::HashMap;\nfn main() {\n    let mut counts = HashMap::new();\n    let key = String::from(\"red\");\n    counts.insert(key, 3);\n    counts.insert(String::from(\"red\"), 5);\n    if let Some(n) = counts.get(\"red\") {\n        println!(\"{n} {}\", counts.len());\n    }\n}",
+        "expected": "5 1",
+        "result_note": "The lookup finds the stored number. The key is used to find the entry and is never printed."
+      },
+      {
+        "name": "Process a sequence one step at a time",
+        "chapter": "13:30:08",
+        "intro": "An iterator supplies values one at a time. The operation map describes a calculation to apply to each item. A short function written between vertical bars and an expression is called a closure. In |n| n * 2 the input is n.",
+        "code": "fn main() {\n    let numbers = vec![1, 2, 3];\n    let doubled = numbers.iter().map(|n| *n * 2);\n    let total: i32 = doubled.sum();\n    println!(\"{total}\");\n}",
+        "trace": "The call to iter borrows each number. The star before n reads the number. The second star multiplies it by 2. The calculation waits until sum asks for the values. It adds 2, 4 and 6, producing 12.",
+        "output": "12",
+        "wrong": [
+          "6",
+          "123"
+        ],
+        "question": "Which operation adds the transformed values?",
+        "answer": "sum",
+        "alts": [
+          "map",
+          "iter"
+        ],
+        "change": "Does map immediately calculate every value?",
+        "why": "No. The iterator waits until its values are requested.",
+        "other": "Yes",
+        "practice": "Change the calculation so each number is multiplied by itself. Sum the squares, then print the original list length beside the sum.",
+        "solution": "fn main() {\n    let numbers = vec![1, 2, 3];\n    let doubled = numbers.iter().map(|n| *n * *n);\n    let total: i32 = doubled.sum();\n    println!(\"{total} {}\", numbers.len());\n}",
+        "expected": "14 3",
+        "result_note": "The intermediate values are 2, 4 and 6. Only their sum appears because there is no print inside the calculation."
+      }
+    ]
+  }
+]

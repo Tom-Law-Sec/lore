@@ -1,0 +1,582 @@
+[
+  {
+    "title": "Write your first Rust programs",
+    "subtitle": "Print text, follow instructions in order, calculate a value and make a decision.",
+    "lessons": [
+      {
+        "name": "What is Rust?",
+        "chapter": "intro",
+        "intro": "Rust is a programming language. It lets you write instructions for a computer. A set of instructions is a program. Let’s write a program that displays a message on the screen. The text you see when it runs is called the output.",
+        "code": "fn main() {\n    println!(\"Hello\");\n}",
+        "trace": "Rust begins at main. The word fn introduces a function, a named group of instructions. Keep the empty parentheses after main and put instructions inside the braces. The instruction println! displays one line. Put text in double quotes inside the parentheses and end the instruction with a semicolon.",
+        "output": "Hello",
+        "wrong": [
+          "\"Hello\"",
+          "println!"
+        ],
+        "question": "Where does Rust start running this program?",
+        "answer": "main",
+        "alts": [
+          "Hello",
+          "println!"
+        ],
+        "change": "Does the exclamation mark after println appear on screen?",
+        "why": "No. Only the text inside the quotes appears. To display Hello! put the exclamation mark inside the quotes as well.",
+        "other": "Yes",
+        "practice": "Write a second println! instruction inside main to display Goodbye on the next line. Keep Hello first.",
+        "solution": "fn main() {\n    println!(\"Hello\");\n    println!(\"Goodbye\");\n}",
+        "expected": "Hello\nGoodbye",
+        "result_note": "Only Hello appears. The quotes mark where the text starts and ends. The parentheses and semicolon are part of the instruction."
+      },
+      {
+        "name": "What order do instructions run in?",
+        "chapter": "main",
+        "intro": "One println! instruction displays a line of text. When you put two instructions inside main, Rust runs the top one first and then the one below it. Each of these steps is called a statement.",
+        "code": "fn main() {\n    println!(\"Start\");\n    println!(\"Finish\");\n}",
+        "trace": "Read the instructions inside the braces. The first displays Start and moves to a new line. The second displays Finish on that line. Both happen immediately. A new line separates the messages without adding a delay.",
+        "output": "Start\nFinish",
+        "wrong": [
+          "Finish\nStart",
+          "Start Finish"
+        ],
+        "question": "Which message appears first?",
+        "answer": "Start",
+        "alts": [
+          "Finish",
+          "main"
+        ],
+        "change": "If you swap the two statements, which message appears first?",
+        "why": "Finish. Rust follows the order of the statements, regardless of what the words mean.",
+        "other": "Start",
+        "practice": "Insert a third instruction between the two existing ones to display Middle. Print each word on its own line.",
+        "solution": "fn main() {\n    println!(\"Start\");\n    println!(\"Middle\");\n    println!(\"Finish\");\n}",
+        "expected": "Start\nMiddle\nFinish",
+        "result_note": "Start appears above Finish because its instruction comes first. The line break comes from println! itself."
+      },
+      {
+        "name": "Calculate a total",
+        "chapter": "00:06:19",
+        "intro": "To do a calculation, write numbers without quotes. A variable gives a value a name so you can use it again. We’ll store two numbers and add them together.",
+        "code": "fn main() {\n    let first = 3;\n    let second = 4;\n    let total = first + second;\n    println!(\"{total}\");\n}",
+        "trace": "Read let first = 3 as “give the name first to the value 3”. The next line stores 4. Rust works out first + second before storing 7 in total. In the message, {total} inserts the value of total. Without the braces you would see the word total.",
+        "output": "7",
+        "wrong": [
+          "34",
+          "total"
+        ],
+        "question": "Which name holds the sum?",
+        "answer": "total",
+        "alts": [
+          "first",
+          "second"
+        ],
+        "change": "If second becomes 5, what will you see?",
+        "why": "8. The same addition now uses 3 and 5.",
+        "other": "7",
+        "practice": "Create a variable called extra with the value 2. Include it in the sum of first and second.",
+        "solution": "fn main() {\n    let first = 3;\n    let second = 4;\n    let extra = 2;\n    let total = first + second + extra;\n    println!(\"{total}\");\n}",
+        "expected": "9",
+        "result_note": "The number 7 comes from adding 3 and 4. The braces in the message tell Rust to display the value held in total."
+      },
+      {
+        "name": "Choose between two messages",
+        "chapter": "if",
+        "intro": "Sometimes a program should run one instruction only when a condition is true. A condition is a question with a yes or no answer. Here we ask whether a number is at least 5. The symbol >= means greater than or equal to.",
+        "code": "fn main() {\n    let number = 5;\n    if number >= 5 {\n        println!(\"At least five\");\n    } else {\n        println!(\"Below five\");\n    }\n}",
+        "trace": "Rust checks the condition after if. When the answer is yes it runs the first block, the instructions between braces. Otherwise it runs the block after else. Exactly 5 meets the condition, so only the first message appears.",
+        "output": "At least five",
+        "wrong": [
+          "Below five",
+          "At least five\nBelow five"
+        ],
+        "question": "Which word introduces the alternative block?",
+        "answer": "else",
+        "alts": [
+          "let",
+          "if"
+        ],
+        "change": "What would happen with 4?",
+        "why": "Below five. Four is less than five, so Rust takes the else branch.",
+        "other": "At least five",
+        "practice": "Replace the fixed number with the sum of two variables named a and b holding 1 and 2. Keep the same condition and messages.",
+        "solution": "fn main() {\n    let a = 1;\n    let b = 2;\n    let number = a + b;\n    if number >= 5 {\n        println!(\"At least five\");\n    } else {\n        println!(\"Below five\");\n    }\n}",
+        "expected": "Below five",
+        "result_note": "Five meets the condition because >= includes equality. Rust skips the entire else block."
+      }
+    ]
+  },
+  {
+    "title": "Store and combine values",
+    "subtitle": "Learn which values can change, how Rust groups data and how functions return results.",
+    "lessons": [
+      {
+        "name": "Change a value or reuse a name",
+        "chapter": "00:06:19",
+        "intro": "A variable normally keeps its first value. When a running total needs to change, put mut after let. This makes the variable mutable, meaning you can assign another value to it.",
+        "code": "fn main() {\n    let mut total = 2;\n    total = total + 3;\n    let total = total * 2;\n    println!(\"{total}\");\n}",
+        "trace": "The assignment reads 2, adds 3 and stores 5 back in total. The next let creates a new variable with the same name. This is called shadowing. The new value hides the old one. The star means multiplication, so the new total is 5 times 2.",
+        "output": "10",
+        "wrong": [
+          "5",
+          "7"
+        ],
+        "question": "Which word allows reassignment?",
+        "answer": "mut",
+        "alts": [
+          "let",
+          "total"
+        ],
+        "change": "Does the last let change the original variable?",
+        "why": "No. It introduces a new variable that hides the old one.",
+        "other": "Yes",
+        "practice": "Add 4 to the running total before the final multiplication. Use another assignment without let.",
+        "solution": "fn main() {\n    let mut total = 2;\n    total = total + 3;\n    total = total + 4;\n    let total = total * 2;\n    println!(\"{total}\");\n}",
+        "expected": "18",
+        "result_note": "The running total reaches 5 before the second let. The new total takes that 5 and doubles it."
+      },
+      {
+        "name": "Choose the right kind of value",
+        "chapter": "01:09:51",
+        "intro": "A type tells Rust what kind of value it has. An integer such as 3 is a whole number. A floating-point number such as 2.5 can include a fraction. A char holds one Unicode character in single quotes. A bool holds true or false.",
+        "code": "fn main() {\n    let count = 3;\n    let price = 2.5;\n    let label = 'A';\n    let available = count > 0;\n    println!(\"{label} {price} {available}\");\n}",
+        "trace": "The comparison count > 0 asks whether there is anything available. Its result is a bool. Each pair of braces inserts one value into the message. The spaces inside the quotes separate the values.",
+        "output": "A 2.5 true",
+        "wrong": [
+          "A 2.5 false",
+          "A 3 true"
+        ],
+        "question": "Which type holds the result of the comparison?",
+        "answer": "bool",
+        "alts": [
+          "char",
+          "integer"
+        ],
+        "change": "What does available become when count is zero?",
+        "why": "false. Zero is not greater than zero.",
+        "other": "true",
+        "practice": "Also display count after the label and check whether count is greater than 3 instead.",
+        "solution": "fn main() {\n    let count = 3;\n    let price = 2.5;\n    let label = 'A';\n    let available = count > 3;\n    println!(\"{label} {count} {price} {available}\");\n}",
+        "expected": "A 3 2.5 false",
+        "result_note": "The label comes first, then the price. The last value is true because 3 is greater than zero."
+      },
+      {
+        "name": "Group related values",
+        "chapter": "03:31:35",
+        "intro": "A tuple groups values that belong together, even when their types differ. An array holds a fixed number of values of one type. Both number their positions from zero. A position number is called an index.",
+        "code": "fn main() {\n    let item = ('A', 3);\n    let prices = [4, 6, 9];\n    println!(\"{} {}\", item.0, prices[1]);\n}",
+        "trace": "Use a dot and a position for a tuple. item.0 gives the first value, A. Use square brackets for an array. prices[1] gives the second value, 6. Empty braces take the extra values after the message in the same order.",
+        "output": "A 6",
+        "wrong": [
+          "3 4",
+          "A 4"
+        ],
+        "question": "Which expression selects the second price?",
+        "answer": "prices[1]",
+        "alts": [
+          "prices[0]",
+          "item.0"
+        ],
+        "change": "What is the index of the last price?",
+        "why": "2. Three values occupy positions 0, 1 and 2.",
+        "other": "3",
+        "practice": "Print the quantity in the tuple followed by the last price. Then print their product as a third value.",
+        "solution": "fn main() {\n    let item = ('A', 3);\n    let prices = [4, 6, 9];\n    println!(\"{} {} {}\", item.1, prices[2], item.1 * prices[2]);\n}",
+        "expected": "3 9 27",
+        "result_note": "The dot selects the first tuple field. Square brackets select the second price. The two empty placeholders keep that order."
+      },
+      {
+        "name": "Return a value from a function",
+        "chapter": "01:24:50",
+        "intro": "A function lets you name a calculation and reuse it. A parameter is a name for an input. In double, n is the parameter. The type i32 is a whole number that can be positive, negative or zero. The arrow shows the type of the result.",
+        "code": "fn double(n: i32) -> i32 {\n    n * 2\n}\nfn main() {\n    let result = double(4);\n    println!(\"{result}\");\n}",
+        "trace": "Calling double(4) gives n the value 4. The expression n * 2 produces 8. Leaving off the final semicolon makes that value the function’s result. The let statement in main stores the result, then println! displays it.",
+        "output": "8",
+        "wrong": [
+          "4",
+          "2"
+        ],
+        "question": "Which name receives the input inside double?",
+        "answer": "n",
+        "alts": [
+          "result",
+          "main"
+        ],
+        "change": "Would n * 2 with a final semicolon still return the number?",
+        "why": "No. That would finish a statement and leave no final number for the declared return type.",
+        "other": "Yes",
+        "practice": "Define a second function triple that multiplies its input by 3. Call it on the result of double(4) and print the final number.",
+        "solution": "fn double(n: i32) -> i32 {\n    n * 2\n}\nfn triple(n: i32) -> i32 {\n    n * 3\n}\nfn main() {\n    let result = triple(double(4));\n    println!(\"{result}\");\n}",
+        "expected": "24",
+        "result_note": "The function returns a number to its caller. The only print instruction is in main, so the number appears once."
+      },
+      {
+        "name": "Convert numbers deliberately",
+        "chapter": "00:27:07",
+        "intro": "Rust can often work out a type from how a value is used. This is type inference. You can also specify a type after a colon. An i32 holds whole numbers and an f64 can represent fractional values.",
+        "code": "fn main() {\n    let total: i32 = 7;\n    let count = 2;\n    let average = total as f64 / count as f64;\n    println!(\"{average}\");\n}",
+        "trace": "Dividing two integers with / discards the fractional part. Here as converts each number to f64 before division. Rust infers that average also has type f64. The fraction survives because both values were converted before the division.",
+        "output": "3.5",
+        "wrong": [
+          "3",
+          "4"
+        ],
+        "question": "Which type can hold 3.5?",
+        "answer": "f64",
+        "alts": [
+          "i32",
+          "bool"
+        ],
+        "change": "Would converting the integer result after division recover the fraction?",
+        "why": "No. Integer division already discarded the fraction when it produced 3.",
+        "other": "Yes",
+        "practice": "Print the whole-number result first, then the fractional result on a new line. Use the same two variables for both calculations.",
+        "solution": "fn main() {\n    let total: i32 = 7;\n    let count = 2;\n    println!(\"{}\", total / count);\n    let average = total as f64 / count as f64;\n    println!(\"{average}\");\n}",
+        "expected": "3\n3.5",
+        "result_note": "The extra half survives because the conversion happens before the division."
+      }
+    ]
+  },
+  {
+    "title": "Choose and repeat instructions",
+    "subtitle": "Use a condition to pick a result and a loop to repeat work.",
+    "lessons": [
+      {
+        "name": "Choose a value with if",
+        "chapter": "if",
+        "intro": "An if can produce a value. This is useful when you want to decide which message to display and print it in one place. An else if adds another question when the first one fails.",
+        "code": "fn main() {\n    let n = 0;\n    let word = if n > 0 {\n        \"positive\"\n    } else if n < 0 {\n        \"negative\"\n    } else {\n        \"zero\"\n    };\n    println!(\"{word}\");\n}",
+        "trace": "Rust checks the questions in order and takes the first match. Zero is neither greater nor less than zero. The last block supplies the text zero. All three blocks produce text, so Rust knows what kind of value word holds.",
+        "output": "zero",
+        "wrong": [
+          "negative",
+          "positive"
+        ],
+        "question": "Which block supplies a value when both tests fail?",
+        "answer": "else",
+        "alts": [
+          "if",
+          "else if"
+        ],
+        "change": "What would n = -2 select?",
+        "why": "negative. The second test succeeds because -2 is less than zero.",
+        "other": "positive",
+        "practice": "Add a first case for n equal to 1 using == to compare two values. Use n = 1 and return the word one for that case.",
+        "solution": "fn main() {\n    let n = 1;\n    let word = if n == 1 {\n        \"one\"\n    } else if n > 0 {\n        \"positive\"\n    } else if n < 0 {\n        \"negative\"\n    } else {\n        \"zero\"\n    };\n    println!(\"{word}\");\n}",
+        "expected": "one",
+        "result_note": "The first two tests both give false. The last block supplies the text stored in word."
+      },
+      {
+        "name": "Repeat a calculation",
+        "chapter": "04:21:32",
+        "intro": "A loop repeats a group of instructions. Use for to visit each value in a sequence. Use while to repeat as long as a condition stays true. A plain loop keeps going until something stops it.",
+        "code": "fn main() {\n    let mut sum = 0;\n    for n in 1..=3 {\n        sum += n;\n    }\n    println!(\"{sum}\");\n}",
+        "trace": "The range 1..=3 includes 1, 2 and 3. Each time through the loop, n holds the next value. Writing sum += n means add n to the current sum. The running totals are 1, 3 and 6. The print instruction runs once after the loop.",
+        "output": "6",
+        "wrong": [
+          "3",
+          "1\n3\n6"
+        ],
+        "question": "Which name keeps the running total?",
+        "answer": "sum",
+        "alts": [
+          "n",
+          "for"
+        ],
+        "change": "What changes if you print inside the loop after adding?",
+        "why": "You see three totals. The print instruction runs once for each number.",
+        "other": "You still see one total",
+        "practice": "Use a second loop to add the numbers from 4 through 6 to the same sum before printing.",
+        "solution": "fn main() {\n    let mut sum = 0;\n    for n in 1..=3 {\n        sum += n;\n    }\n    for n in 4..=6 {\n        sum += n;\n    }\n    println!(\"{sum}\");\n}",
+        "expected": "21",
+        "result_note": "Only the final sum appears. The print instruction sits outside the loop, after all three additions."
+      },
+      {
+        "name": "Skip one step or stop completely",
+        "chapter": "04:21:32",
+        "intro": "Use continue to skip the rest of the current turn. Use break to leave the loop. A plain loop can also give you a result by putting a value after break.",
+        "code": "fn main() {\n    let mut n = 0;\n    let found = loop {\n        n += 1;\n        if n < 3 {\n            continue;\n        }\n        break n;\n    };\n    println!(\"{found}\");\n}",
+        "trace": "Start at zero and add one before testing. For 1 and 2, continue sends you back to the top. At 3 the condition fails. The instruction break n stops the loop and gives found the value 3.",
+        "output": "3",
+        "wrong": [
+          "1",
+          "2"
+        ],
+        "question": "Which word skips just the current turn?",
+        "answer": "continue",
+        "alts": [
+          "break",
+          "loop"
+        ],
+        "change": "What happens if you move the addition below continue?",
+        "why": "The loop never finishes. The test stays true because n stays zero.",
+        "other": "It stops at 3",
+        "practice": "Find the first number at least 5 and return twice that number from the loop.",
+        "solution": "fn main() {\n    let mut n = 0;\n    let found = loop {\n        n += 1;\n        if n < 5 {\n            continue;\n        }\n        break n * 2;\n    };\n    println!(\"{found}\");\n}",
+        "expected": "10",
+        "result_note": "The first two turns skip break. On the third turn, break passes the current number out of the loop."
+      },
+      {
+        "name": "Match a value to a case",
+        "chapter": "04:44:43",
+        "intro": "Use match when a value has several possible cases. Each line pairs a pattern on the left with a result on the right of =>. A pattern describes the values that the line accepts.",
+        "code": "fn main() {\n    let count = 2;\n    let text = match count {\n        0 => \"none\",\n        1 => \"one\",\n        _ => \"many\",\n    };\n    println!(\"{text}\");\n}",
+        "trace": "Rust compares 2 with 0 and then 1. Neither matches. The underscore accepts anything left over. Rust requires the cases to cover every possible input, even ones you never expect to receive.",
+        "output": "many",
+        "wrong": [
+          "none",
+          "one"
+        ],
+        "question": "Which pattern accepts any remaining value?",
+        "answer": "_",
+        "alts": [
+          "0",
+          "1"
+        ],
+        "change": "Would removing the last case still compile?",
+        "why": "No. Inputs such as 2 would have no result.",
+        "other": "Yes",
+        "practice": "Add an explicit case for 2 before the underscore. Return the word pair for that case.",
+        "solution": "fn main() {\n    let count = 2;\n    let text = match count {\n        0 => \"none\",\n        1 => \"one\",\n        2 => \"pair\",\n        _ => \"many\",\n    };\n    println!(\"{text}\");\n}",
+        "expected": "pair",
+        "result_note": "The first two patterns cover zero and one. The underscore handles the remaining number, 2."
+      }
+    ]
+  },
+  {
+    "title": "Understand ownership",
+    "subtitle": "Follow the lifetime of a value and learn when a name stops being usable.",
+    "lessons": [
+      {
+        "name": "Where does text live?",
+        "chapter": "01:32:53",
+        "intro": "Memory is the space a program uses to hold data. The stack holds local values with a known size. The heap can hold data whose size changes while the program runs. A String is text that can grow.",
+        "code": "fn main() {\n    let mut text = String::from(\"Hi\");\n    text.push_str(\"!\");\n    println!(\"{text}\");\n}",
+        "trace": "String::from creates an owned String from quoted text. Think of the local String as a small record pointing to its text on the heap. The dot calls an operation on the value. push_str adds text at the end, which is why we need mut.",
+        "output": "Hi!",
+        "wrong": [
+          "Hi",
+          "!"
+        ],
+        "question": "Which operation adds text to the end?",
+        "answer": "push_str",
+        "alts": [
+          "println!",
+          "String::from"
+        ],
+        "change": "Which part can grow when more text is added?",
+        "why": "The text on the heap. The local record keeps the same size.",
+        "other": "The size of the local record",
+        "practice": "Append a space and the word Rust before the exclamation mark using a second push_str call.",
+        "solution": "fn main() {\n    let mut text = String::from(\"Hi\");\n    text.push_str(\" Rust\");\n    text.push_str(\"!\");\n    println!(\"{text}\");\n}",
+        "expected": "Hi Rust!",
+        "result_note": "The new character follows Hi because push_str adds text at the end of the existing String."
+      },
+      {
+        "name": "When is a value released?",
+        "chapter": "01:32:53",
+        "intro": "An owner is responsible for a value. A scope is the part of the program where a name can be used. A pair of braces can create a smaller scope inside main.",
+        "code": "fn main() {\n    {\n        let note = String::from(\"Inside\");\n        println!(\"{note}\");\n    }\n    println!(\"Outside\");\n}",
+        "trace": "The name note belongs to the inner block. Its String is dropped at the closing brace, which releases the space it owns. The word Outside is separate text, so the final instruction still works.",
+        "output": "Inside\nOutside",
+        "wrong": [
+          "Outside\nInside",
+          "Inside"
+        ],
+        "question": "Where does the scope of note end?",
+        "answer": "The inner closing brace",
+        "alts": [
+          "The end of the first let",
+          "The opening brace"
+        ],
+        "change": "Can you print note after the inner block?",
+        "why": "No. Its name is no longer in scope.",
+        "other": "Yes",
+        "practice": "Move the declaration outside the inner block. Print note both inside and after the block.",
+        "solution": "fn main() {\n    let note = String::from(\"Inside\");\n    {\n        println!(\"{note}\");\n    }\n    println!(\"{note}\");\n}",
+        "expected": "Inside\nInside",
+        "result_note": "The first message comes from inside the smaller block. The second runs after the String has been dropped."
+      },
+      {
+        "name": "Move ownership to a new name",
+        "chapter": "01:32:53",
+        "intro": "When you assign a String to another variable, responsibility for that text moves to the new variable. This transfer is called a move. It avoids making a second copy of the text.",
+        "code": "fn main() {\n    let first = String::from(\"Hello\");\n    let second = first;\n    println!(\"{second}\");\n}",
+        "trace": "The first line creates one String. The next line transfers ownership to second. That name now controls when the text is dropped. Trying to use first again would cause an error before the program runs.",
+        "output": "Hello",
+        "wrong": [
+          "second",
+          "first"
+        ],
+        "question": "Who owns the String after the assignment?",
+        "answer": "second",
+        "alts": [
+          "first",
+          "Both names"
+        ],
+        "change": "Does the move duplicate the text?",
+        "why": "No. The existing text has a new owner.",
+        "other": "Yes",
+        "practice": "Move the String once more into a mutable variable called last. Append an exclamation mark and print last.",
+        "solution": "fn main() {\n    let first = String::from(\"Hello\");\n    let second = first;\n    let mut last = second;\n    last.push_str(\"!\");\n    println!(\"{last}\");\n}",
+        "expected": "Hello!",
+        "result_note": "Only the name changes when the value moves. The text itself stays Hello."
+      },
+      {
+        "name": "Copy a number or clone text",
+        "chapter": "01:32:53",
+        "intro": "Small values such as integers implement Copy. This means assigning one to a new name leaves the original usable. A String needs an explicit clone when you want two independent copies.",
+        "code": "fn main() {\n    let a = 3;\n    let b = a;\n    let word = String::from(\"Hi\");\n    let mut other = word.clone();\n    other.push_str(\"!\");\n    println!(\"{a} {b} {word} {other}\");\n}",
+        "trace": "Both numbers are available after the assignment. The clone creates separate text for other. Appending to other changes only that copy. The original word is still Hi.",
+        "output": "3 3 Hi Hi!",
+        "wrong": [
+          "3 3 Hi! Hi!",
+          "3 3 Hi Hi"
+        ],
+        "question": "Which operation creates independent text here?",
+        "answer": "clone",
+        "alts": [
+          "push_str",
+          "println!"
+        ],
+        "change": "Would replacing word.clone() with word let you print both names?",
+        "why": "No. The assignment would move word into other.",
+        "other": "Yes",
+        "practice": "Make the original word mutable too and append a question mark to it after cloning. Leave other independent.",
+        "solution": "fn main() {\n    let a = 3;\n    let b = a;\n    let mut word = String::from(\"Hi\");\n    let mut other = word.clone();\n    word.push_str(\"?\");\n    other.push_str(\"!\");\n    println!(\"{a} {b} {word} {other}\");\n}",
+        "expected": "3 3 Hi? Hi!",
+        "result_note": "The two numbers match. The two strings differ because only the independent copy received an exclamation mark."
+      },
+      {
+        "name": "Pass ownership through a function",
+        "chapter": "01:32:53",
+        "intro": "A function parameter follows the same ownership rules as a variable. Giving a function a String by value moves the String into the function. Return the String if the caller needs it again.",
+        "code": "fn finish(mut text: String) -> String {\n    text.push_str(\".\");\n    text\n}\nfn main() {\n    let start = String::from(\"Ready\");\n    let line = finish(start);\n    println!(\"{line}\");\n}",
+        "trace": "Calling finish moves start into text. The function adds a full stop. Its final expression is text, so the String moves back out and is stored in line. No clone is needed.",
+        "output": "Ready.",
+        "wrong": [
+          "Ready",
+          "."
+        ],
+        "question": "Which name owns the returned String in main?",
+        "answer": "line",
+        "alts": [
+          "text",
+          "start"
+        ],
+        "change": "Can main use start again after calling finish?",
+        "why": "No. The returned value belongs to line now.",
+        "other": "Yes",
+        "practice": "Call finish twice, passing the first result into the second call. Print the final result.",
+        "solution": "fn finish(mut text: String) -> String {\n    text.push_str(\".\");\n    text\n}\nfn main() {\n    let start = String::from(\"Ready\");\n    let line = finish(finish(start));\n    println!(\"{line}\");\n}",
+        "expected": "Ready..",
+        "result_note": "The full stop is part of the returned text. There is only one print instruction, back in main."
+      }
+    ]
+  },
+  {
+    "title": "Borrow values safely",
+    "subtitle": "Let functions read or change data while the caller remains its owner.",
+    "lessons": [
+      {
+        "name": "Read through a reference",
+        "chapter": "02:24:06",
+        "intro": "A reference lets you use a value owned elsewhere. Creating one is called borrowing. Write & before a name to borrow its value. The type &i32 means a reference to an integer.",
+        "code": "fn next(n: &i32) -> i32 {\n    *n + 1\n}\nfn main() {\n    let value = 4;\n    let answer = next(&value);\n    println!(\"{value} {answer}\");\n}",
+        "trace": "The function receives a reference. Here the star before n follows that reference to read the number. This is called dereferencing. The function adds one and returns a new number. The original stays at 4.",
+        "output": "4 5",
+        "wrong": [
+          "5 5",
+          "4 4"
+        ],
+        "question": "Which expression borrows the number?",
+        "answer": "&value",
+        "alts": [
+          "*n",
+          "value"
+        ],
+        "change": "Does next change the original number?",
+        "why": "No. It reads through a shared reference.",
+        "other": "Yes",
+        "practice": "Write a function twice that borrows a number and returns twice its value. Use it instead of next.",
+        "solution": "fn twice(n: &i32) -> i32 {\n    *n * 2\n}\nfn main() {\n    let value = 4;\n    let answer = twice(&value);\n    println!(\"{value} {answer}\");\n}",
+        "expected": "4 8",
+        "result_note": "Four is the original value. Five is a separate result returned by next."
+      },
+      {
+        "name": "Change the original through a reference",
+        "chapter": "02:24:06",
+        "intro": "To let a function change the original number, use a mutable reference. The caller needs a mutable variable and passes it with &mut. The function receives exclusive access while that borrow is in use.",
+        "code": "fn add(n: &mut i32) {\n    *n += 2;\n}\nfn main() {\n    let mut value = 4;\n    add(&mut value);\n    println!(\"{value}\");\n}",
+        "trace": "The star selects the number behind the reference. Adding 2 updates that number directly. When add finishes, the caller can read the changed value. Rust prevents another active reference from reading or writing during this exclusive use.",
+        "output": "6",
+        "wrong": [
+          "4",
+          "2"
+        ],
+        "question": "Which expression passes permission to change the value?",
+        "answer": "&mut value",
+        "alts": [
+          "&value",
+          "4"
+        ],
+        "change": "Can you call add again after it returns?",
+        "why": "Yes. The first borrow has ended.",
+        "other": "No",
+        "practice": "Call add twice, then double the value before printing it.",
+        "solution": "fn add(n: &mut i32) {\n    *n += 2;\n}\nfn main() {\n    let mut value = 4;\n    add(&mut value);\n    add(&mut value);\n    value = value * 2;\n    println!(\"{value}\");\n}",
+        "expected": "16",
+        "result_note": "The number changed even though add did not return a number. The reference let it update the original."
+      },
+      {
+        "name": "Keep the owner alive",
+        "chapter": "02:24:06",
+        "intro": "A reference is useful only while the value it points to is still available. The part of the program where a reference is valid is called its lifetime. Rust checks this before it runs your code.",
+        "code": "fn main() {\n    let name = String::from(\"Ada\");\n    {\n        let view = &name;\n        println!(\"{view}\");\n    }\n    println!(\"{name}\");\n}",
+        "trace": "The String belongs to the outer block. The inner block borrows it for one print instruction. Ending the inner block removes the name view but leaves the String available to the outer block.",
+        "output": "Ada\nAda",
+        "wrong": [
+          "Ada",
+          "view\nname"
+        ],
+        "question": "Which name owns the text?",
+        "answer": "name",
+        "alts": [
+          "view",
+          "println!"
+        ],
+        "change": "Can a reference to a local String be used after that String is dropped?",
+        "why": "No. The reference would point to data that is gone.",
+        "other": "Yes",
+        "practice": "Make name mutable. Append an exclamation mark after the inner block and before the last print.",
+        "solution": "fn main() {\n    let mut name = String::from(\"Ada\");\n    {\n        let view = &name;\n        println!(\"{view}\");\n    }\n    name.push_str(\"!\");\n    println!(\"{name}\");\n}",
+        "expected": "Ada\nAda!",
+        "result_note": "The same characters appear twice. The first line reads through a reference and the second reads from the owner."
+      },
+      {
+        "name": "Read a borrowing error",
+        "chapter": "02:24:06",
+        "intro": "The borrow checker is the part of Rust that checks references. When it reports a conflict, look for three places. Find the first borrow, the attempted change and the last use of the borrow.",
+        "code": "fn main() {\n    let mut word = String::from(\"Hi\");\n    let view = &word;\n    println!(\"{view}\");\n    word.push_str(\"!\");\n    println!(\"{word}\");\n}",
+        "trace": "This ordering works because the last use of view comes before the change. Moving push_str above that first print would change word while a shared reference was still needed. Rust would reject that order.",
+        "output": "Hi\nHi!",
+        "wrong": [
+          "Hi!\nHi!",
+          "Hi\nHi"
+        ],
+        "question": "Which name is the shared reference?",
+        "answer": "view",
+        "alts": [
+          "word",
+          "push_str"
+        ],
+        "change": "Can a borrow end before its block ends?",
+        "why": "Yes. In this example the last use is enough.",
+        "other": "No",
+        "practice": "After adding the exclamation mark, borrow the updated word again. Print the new reference twice on the same line separated by a space.",
+        "solution": "fn main() {\n    let mut word = String::from(\"Hi\");\n    let view = &word;\n    println!(\"{view}\");\n    word.push_str(\"!\");\n    let updated = &word;\n    println!(\"{updated} {updated}\");\n}",
+        "expected": "Hi\nHi! Hi!",
+        "result_note": "The first print happens before the change. The second shows that the exclamation mark was added to the original."
+      }
+    ]
+  }
+]

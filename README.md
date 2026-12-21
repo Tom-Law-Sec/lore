@@ -1,0 +1,55 @@
+# Lore
+
+A self-hosted learning app for one learner. Build a course with your own AI provider, study in a browser or on Android and keep progress on your server. Lessons combine worked examples, practice, diagrams, spoken activities and optional coding labs.
+
+## Start here
+
+Use the **Releases** section of this repository. Download `lore-server-linux-x86_64.tar.gz` and `SHA256SUMS` to your server. The first public package supports Linux x86-64 with glibc 2.39 or newer, such as Debian 13 or Ubuntu 24.04. Use a dedicated non-root account. Install Bash, Python 3, OpenSSL, curl, ca-certificates, tar and a working user systemd session.
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS
+tar xzf lore-server-linux-x86_64.tar.gz
+cd lore-server
+./install.sh --local
+```
+
+Open [Lore on this computer](http://127.0.0.1:8880). The installer generates an access key on first use and prints its file location. View it in a private terminal with `cat ~/.config/lore/access.key`. Keep it out of screenshots, URLs and logs. Anyone with this key has the same access to the profile, provider accounts and usage limits as you.
+
+For a short local trial without systemd, use `./install.sh --foreground`. Use `LORE_PORT=8890 ./install.sh --local` to change the loopback port. Repeat the same installation command with a newer bundle to update. Existing data and the key are retained. The installer leaves earlier release folders available for rollback.
+
+## Connect a phone or another computer
+
+Choose one HTTPS setup. You can run it instead of the local setup above.
+
+* **Private network** — Install [Tailscale](https://tailscale.com/download) on both devices, sign in and enable HTTPS for the tailnet. On a dedicated host with no other service using Serve on port 443, run `./install.sh --tailscale`. This calls [Tailscale Serve](https://tailscale.com/kb/1312/serve) in the background. Your server account needs permission to configure Serve. Restrict access to your devices.
+* **Existing HTTPS proxy** — Run `./install.sh --https https://learn.example.org`, substituting your own HTTPS origin without a trailing slash. Reverse-proxy the entire site to `http://127.0.0.1:8880`. Use a valid TLS certificate, preserve Origin and Authorization headers and disable request body and authorization logging. Keep the proxy private. The installer does not change DNS, firewall or proxy configuration.
+
+Download **lore-v32-android-arm64.apk** from Releases on an ARM64 Android device. Install it, open Lore and enter the printed HTTPS address and the same server access key. In a desktop browser, open that HTTPS address and enter the key. If the machine must run without an interactive login, ask its administrator to enable systemd lingering for the dedicated account.
+
+The new Android package installs separately from older development versions. Sync your old device before moving. Confirm your courses appear on the new installation before removing any older app. Local-only data cannot migrate automatically.
+
+## Add a teacher
+
+Open **Me → AI Providers**. Choose a local OpenAI-compatible endpoint reachable from the server, or configure a provider account. A model is required for generating courses. The installer does not download a model or activate paid services.
+
+For ChatGPT or Antigravity, install the official Codex or Antigravity command under the service account. To enable interactive account linking, run `touch ~/.local/share/lore/accounts/enabled` on your trusted instance. Open **Subscription accounts**, sign in, select your lead or reviewers and save the team. Claude subscriptions support manual handoff. See [Teaching team](docs/teaching-team.md).
+
+## Optional features
+
+* For code labs, install Bubblewrap and the compilers or runtimes you need. Use a system supporting unprivileged user namespaces. Keep sandbox restrictions in place.
+* [Media and voice setup](docs/web-testing.md) covers the optional local NewPipe, voice and ComfyUI services. They have separate dependencies and model licenses. Keep them on loopback. The server bundle includes the helper scripts.
+* [Teaching methods](docs/teaching-methods.md) and [lesson design](docs/teaching-playbook.md) describe the shared curriculum.
+
+## Operations and privacy
+
+* Check the service with `systemctl --user status lore.service` or `journalctl --user -u lore.service`. Stop it with `systemctl --user disable --now lore.service`. Remove any proxy or Serve mapping separately.
+* Back up `~/.local/share/lore/data` while the service is stopped. Protect `~/.config/lore` and `~/.local/share/lore/accounts` as secrets. Never commit them. Do not mount the home directory or data directory as a web root.
+* Sign out of a session in **AI Providers**. Sessions expire after 24 hours or a server restart. Restarting invalidates all sessions. Rotate a lost key with `(umask 077; openssl rand -hex 32 > ~/.config/lore/access.key.new && mv ~/.config/lore/access.key.new ~/.config/lore/access.key)`, then restart the service.
+* Local course copies remain available on the device. Clear site or application data before giving a device to someone else or connecting it to a different server. Android cloud backup is disabled. Your selected providers may receive prompts, lesson context or submitted answers.
+* The API listens only on loopback. The optional Unix socket is owner-only. Static files and health are public to anyone reaching the host. This is a private, single-learner service. It has no tenant isolation.
+
+## Build and test
+
+Use Rust stable with the wasm32-unknown-unknown target and Trunk 0.22.2. Build the client with `(cd lore-web && trunk build --release)` and the API with `cargo build --locked --release -p lore-api`. Run `cargo test --workspace` and `python3 scripts/test-subscriptions.py`. See [developer setup](docs/web-testing.md) for running the pair. Android uses Tauri 2, Java 21, the Android SDK and NDK. Build with `cargo tauri android build --apk --target aarch64` and sign with your own private signing key.
+
+Lore is distributed under [GPL-3.0-or-later](LICENSE). Third-party components retain their respective licenses.

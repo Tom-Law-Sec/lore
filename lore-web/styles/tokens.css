@@ -1,0 +1,122 @@
+/* Lore design tokens — the Phase 1 design contract (LORE-BUILD.md §12 + Gemini review Q1-Q10).
+   Exact hex, no approximation. Phase 7 wires explicit Light / Dark / System theme switching
+   via `html[data-theme="dark"]` / `html[data-theme="light"]`. */
+
+:root {
+  color-scheme: light;
+
+  /* --- brand / semantic colours (§12) --- */
+  --amber: #FFB020;
+  --amber-shadow: #D98A00;      /* unit banner lip, amber button bottom border */
+  --teal: #14B8A6;
+  --teal-shadow: #0E8C7E;       /* teal button bottom border */
+  --correct: #3CBF5A;
+  --correct-sheet: #D7F5DD;     /* lore-04 feedback sheet */
+  --wrong: #FF5A5F;
+  --wrong-sheet: #FFE1E1;
+  --ink: #2B2D42;
+  --muted: #6B7085;
+  --line: #E3E5EB;              /* borders, locked nodes, progress track */
+  --surface: #FFFFFF;           /* app canvas on all 8 mobile screens (Q4) */
+  --bg: #F6F7FA;                /* desktop outer backdrop only (Q4) */
+
+  /* --- Pip (§12 + pip-states.html) --- */
+  --pip-body: #2E2A5A;
+  --pip-wing: #3F3880;
+  --pip-beak: #F5A524;
+  --pip-dark: #221E46;          /* tail, feather marks, brow */
+  --pip-jaw: #D9861A;
+  --pupil-dark: #0B0A1A;
+  --page-stroke: #C4C8D4;       /* Reading page */
+
+  /* --- rotating unit colours (§12, modulo 5 — Q10) --- */
+  --unit-1: #FFB020;
+  --unit-2: #14B8A6;
+  --unit-3: #7C5CFF;
+  --unit-4: #FF7A45;
+  --unit-5: #3B82F6;
+
+  /* --- measured tints / accents (reference images + Gemini) --- */
+  --cream: #FFF4DC;             /* active tab fill, lore-06 "New" tile */
+  --locked: #B7BCCB;            /* locked-node padlock */
+  --teal-tint: #F2FBFA;         /* input fill */
+  --teal-tint-2: #E6F8F6;       /* lore-06/07 card tints */
+  --orange-tint: #FFF0EA;       /* lore-06 "Ready" tile */
+  --purple-tint: #EEE9FF;       /* lore-07 card tint */
+  --amber-heading-shadow: #D88600; /* lore-05 heading shadow */
+  --amber-text: #8A5A00;        /* dark amber TEXT (active-tab label, START); border uses --amber (fix #4) */
+
+  /* --- type scale (Gemini Q2) --- */
+  --font-body: "Nunito", "Nunito Fallback", "Noto Sans JP", "Noto Sans JP Kanji", system-ui, sans-serif;
+  --text-display: 28px;         /* display/title 26-28px */
+  --text-title: 26px;
+  --text-heading: 20px;         /* unit heading */
+  --text-body: 16px;            /* body 15-16px */
+  --text-body-sm: 15px;
+  --text-caption: 12px;         /* caption/eyebrow, uppercase */
+
+  /* --- spacing scale (Gemini Q2) --- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* --- radii & borders (§12, Gemini Q2) --- */
+  --radius-card: 16px;          /* app cards */
+  --radius-button: 14px;        /* primary CTA */
+  --radius-tab: 12px;           /* active tab pill */
+  --border-w: 2px;
+  --border-bottom-w: 4px;       /* chunky 3D bottom lip */
+
+  /* --- motion (§12, Animation Toolkit) --- */
+  --press-duration: 80ms;
+  --press-translate: 4px;
+  --ease-spring: cubic-bezier(0.3, 1.6, 0.5, 1);
+
+  /* --- layout (Gemini Q2) --- */
+  --topbar-height: 56px;
+  --tabbar-height: 68px;
+  --node-diameter: 72px;
+  --node-halo: 84px;
+  --touch-target: 44px;         /* WCAG 2.2 AA minimum */
+}
+
+/* Explicit dark mode toggle (Phase 7) — WCAG 2.2 AA contrast tokens. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14161F;
+  --surface: #1E2130;
+  --ink: #EDEEF3;
+  --muted: #9BA1B8;
+  --line: #2E3245;
+  --cream: #2F281A;
+  --teal-tint: #172C2B;
+  --teal-tint-2: #1A3533;
+  --orange-tint: #30211B;
+  --purple-tint: #26223D;
+  --correct-sheet: #173120;
+  --wrong-sheet: #361A1D;
+  --amber-text: #FFD166;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #14161F;
+    --surface: #1E2130;
+    --ink: #EDEEF3;
+    --muted: #9BA1B8;
+    --line: #2E3245;
+    --cream: #2F281A;
+    --teal-tint: #172C2B;
+    --teal-tint-2: #1A3533;
+    --orange-tint: #30211B;
+    --purple-tint: #26223D;
+    --correct-sheet: #173120;
+    --wrong-sheet: #361A1D;
+    --amber-text: #FFD166;
+  }
+}

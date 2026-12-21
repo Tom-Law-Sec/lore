@@ -1,0 +1,9 @@
+[build]
+target = "index.html"
+dist = "dist"
+
+[serve]
+# Bind loopback only; Caddy (private network-only HTTPS) fronts it in production.
+# Never 0.0.0.0 (plan §3, fix #2).
+addresses = ["127.0.0.1"]
+port = 8881

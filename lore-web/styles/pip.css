@@ -1,0 +1,504 @@
+/* Pip the raven — animation rules.
+ *
+ * Copied VERBATIM from docs/reference/pip-states.html (plan §5: same SVG
+ * paths, colours, keyframes, timings, transform origins — no re-drawing).
+ * The only addition is the `.pip-once` rule at the bottom, which makes the
+ * correct/wrong/celebrate triggers play their animation exactly once.
+ *
+ * State classes (plan §5 map): st-idle, st-listening, st-reading,
+ * st-thinking, st-talking (Advising), st-correct, st-wrong, st-complete.
+ * They live on the <svg class="pip ..."> element; every rule below is a
+ * descendant selector off that class.
+ */
+
+/* --- transform boxes / origins (verbatim) --- */
+.pip * {
+  transform-box: fill-box;
+}
+.pip .body {
+  transform-origin: 50% 100%;
+}
+.pip .head {
+  transform-origin: 30% 90%;
+}
+.pip .jaw {
+  transform-origin: 0% 0%;
+}
+.pip .eye {
+  transform-origin: 50% 50%;
+}
+
+/* --- per-state animation rules (verbatim) --- */
+.st-idle .body {
+  animation: breathe 3.2s ease-in-out infinite;
+}
+.st-idle .eye,
+.st-reading .eye,
+.st-listening .eye,
+.st-talking .eye {
+  animation: blink 4.2s infinite;
+}
+.st-listening .head {
+  animation: tilt 3s ease-in-out infinite;
+}
+.st-listening .w1 {
+  animation: wave 1.4s ease-out infinite;
+}
+.st-listening .w2 {
+  animation: wave 1.4s ease-out 0.25s infinite;
+}
+.st-reading .pupil {
+  animation: scan 2.4s ease-in-out infinite;
+}
+.st-reading .head {
+  transform: rotate(8deg);
+}
+.st-thinking .head {
+  animation: ponder 3.6s ease-in-out infinite;
+}
+.st-thinking .pupil {
+  transform: translate(1px, -2px);
+}
+.st-thinking .d1,
+.st-thinking .d2,
+.st-thinking .d3 {
+  transform-origin: 50% 50%;
+  animation: dot 1.2s ease-in-out infinite;
+}
+.st-thinking .d2 {
+  animation-delay: 0.15s;
+}
+.st-thinking .d3 {
+  animation-delay: 0.3s;
+}
+.st-talking .jaw {
+  animation: talk 0.36s ease-in-out infinite alternate;
+}
+.st-talking .body {
+  animation: breathe 3.2s ease-in-out infinite;
+}
+.st-correct .whole {
+  animation: hop 1.6s cubic-bezier(0.3, 1.6, 0.5, 1) infinite;
+}
+.st-correct .spark {
+  transform-origin: 50% 50%;
+  animation: spark 1.6s ease-out infinite;
+}
+.st-wrong .head {
+  animation: shake 2.4s ease-in-out infinite;
+}
+.st-wrong .pupil {
+  transform: translate(-1px, 2px);
+}
+.st-complete .whole {
+  animation: hop 1.1s cubic-bezier(0.3, 1.6, 0.5, 1) infinite;
+}
+.st-complete .wl {
+  transform-origin: 100% 100%;
+  animation: flapl 0.55s ease-in-out infinite alternate;
+}
+.st-complete .wr {
+  transform-origin: 0% 100%;
+  animation: flapr 0.55s ease-in-out infinite alternate;
+}
+
+/* --- keyframes (verbatim) --- */
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.03);
+  }
+}
+@keyframes blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes tilt {
+  0%,
+  15% {
+    transform: rotate(0);
+  }
+  35%,
+  75% {
+    transform: rotate(-12deg);
+  }
+  95%,
+  100% {
+    transform: rotate(0);
+  }
+}
+@keyframes wave {
+  0% {
+    opacity: 0;
+    transform: translateX(-3px);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(3px);
+  }
+}
+@keyframes scan {
+  0%,
+  100% {
+    transform: translateX(-1.6px);
+  }
+  50% {
+    transform: translateX(1.6px);
+  }
+}
+@keyframes ponder {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+@keyframes talk {
+  0% {
+    transform: rotate(0);
+  }
+  100% {
+    transform: rotate(16deg);
+  }
+}
+@keyframes hop {
+  0%,
+  55%,
+  100% {
+    transform: translateY(0);
+  }
+  20% {
+    transform: translateY(-9px);
+  }
+  35% {
+    transform: translateY(0);
+  }
+}
+@keyframes spark {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(0);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.1) rotate(20deg);
+  }
+  60%,
+  100% {
+    opacity: 0;
+    transform: scale(0.8) rotate(45deg);
+  }
+}
+@keyframes shake {
+  0%,
+  40%,
+  100% {
+    transform: rotate(0);
+  }
+  6% {
+    transform: rotate(-7deg);
+  }
+  12% {
+    transform: rotate(6deg);
+  }
+  18% {
+    transform: rotate(-4deg);
+  }
+  24% {
+    transform: rotate(0);
+  }
+  30%,
+  38% {
+    transform: rotate(6deg) translateY(2px);
+  }
+}
+@keyframes flapl {
+  0% {
+    transform: rotate(0);
+  }
+  100% {
+    transform: rotate(-14deg);
+  }
+}
+@keyframes flapr {
+  0% {
+    transform: rotate(0);
+  }
+  100% {
+    transform: rotate(14deg);
+  }
+}
+
+/* --- reduced motion (verbatim): still poses, same faces, no animation --- */
+@media (prefers-reduced-motion: reduce) {
+  .pip * {
+    animation: none !important;
+  }
+}
+
+/* --- one-shot triggers (plan §4.3) ---
+ * The correct/wrong/celebrate triggers add `.pip-once` to the <svg> while they
+ * play. The state rules above use `infinite`; this forces a single iteration so
+ * the animation plays once, after which the component clears the trigger and
+ * Pip returns to the ambient `state`. `!important` is required because
+ * `.pip-once *` (0,1,0) is less specific than e.g. `.st-correct .whole`
+ * (0,2,0), and the `animation` shorthand in those rules sets the iteration
+ * count. */
+.pip-once * {
+  animation-iteration-count: 1 !important;
+}
+
+/* --- v5: Pip Spyglass Inspecting animation (outside the 8-state /gallery baseline) --- */
+.st-inspecting .whole {
+  animation: inspect-walk 2.2s ease-in-out infinite;
+}
+.st-inspecting .leg-left {
+  transform-origin: 50% 0%;
+  animation: inspect-leg-l 0.55s ease-in-out infinite;
+}
+.st-inspecting .leg-right {
+  transform-origin: 50% 0%;
+  animation: inspect-leg-r 0.55s ease-in-out infinite;
+}
+.st-inspecting .head {
+  transform-origin: 30% 90%;
+  animation: inspect-head 1.8s ease-in-out infinite;
+}
+.st-inspecting .pupil {
+  animation: inspect-pupil 1.8s ease-in-out infinite;
+}
+.st-inspecting .spyglass {
+  transform-origin: 15% 70%;
+  animation: inspect-spyglass 1.8s ease-in-out infinite;
+}
+.st-inspecting .spark {
+  transform-origin: 50% 50%;
+  animation: spark 1.4s ease-out infinite;
+}
+
+@keyframes inspect-walk {
+  0%,
+  100% {
+    transform: translate(0px, 0px);
+  }
+  25% {
+    transform: translate(4px, -2px);
+  }
+  50% {
+    transform: translate(7px, 0px);
+  }
+  75% {
+    transform: translate(3px, -2px);
+  }
+}
+@keyframes inspect-leg-l {
+  0%,
+  100% {
+    transform: rotate(-10deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(12deg) translateY(-2.5px);
+  }
+}
+@keyframes inspect-leg-r {
+  0%,
+  100% {
+    transform: rotate(12deg) translateY(-2.5px);
+  }
+  50% {
+    transform: rotate(-10deg) translateY(0px);
+  }
+}
+@keyframes inspect-head {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+}
+@keyframes inspect-pupil {
+  0%,
+  100% {
+    transform: translate(1.2px, -1.6px);
+  }
+  50% {
+    transform: translate(2px, 1.8px);
+  }
+}
+@keyframes inspect-spyglass {
+  0%,
+  100% {
+    transform: translate(0px, -4px) rotate(-8deg);
+  }
+  50% {
+    transform: translate(4px, 7px) rotate(10deg);
+  }
+}
+
+.pip-inspector-stage {
+  scroll-margin-top: 76px;
+  flex: none;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border-w) solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(20, 184, 166, 0.06), rgba(46, 42, 90, 0.04));
+}
+.pip-inspector-active {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.16);
+}
+.pip-inspector-avatar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  min-height: 132px;
+  justify-content: center;
+  overflow: visible;
+  flex: none;
+}
+.pip-inspector-avatar .pip {
+  width: 140px;
+  height: 132px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.pip-inspector-track {
+  width: 96px;
+  height: 4px;
+  margin-top: -6px;
+  border-radius: 999px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(20, 184, 166, 0.45) 0 8px,
+    transparent 8px 14px
+  );
+}
+.pip-inspector-code {
+  border-radius: 12px;
+  overflow: hidden;
+  background: #14161f;
+  color: #edeef3;
+  border: 1px solid #2b2f45;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.pip-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #1d2130;
+  border-bottom: 1px solid #2b2f45;
+  font-size: 11px;
+  font-weight: 800;
+}
+.pip-inspector-file {
+  color: #d6daea;
+}
+.pip-inspector-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #2b2f45;
+  color: #b7bcd0;
+  font-size: 10px;
+  font-weight: 800;
+}
+.pip-inspector-pill-live {
+  background: rgba(20, 184, 166, 0.22);
+  color: #5eead4;
+}
+.pip-inspector-lines {
+  position: relative;
+  padding: 8px 0;
+  min-height: 76px;
+  overflow: hidden;
+}
+.pip-code-line {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 8px;
+  padding: 2px 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pip-code-ln {
+  color: #6b728d;
+  text-align: right;
+  user-select: none;
+}
+.pip-code-tx {
+  color: #e6e9f2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pip-scan-beam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6px;
+  height: 22px;
+  background: linear-gradient(
+    90deg,
+    rgba(20, 184, 166, 0.04),
+    rgba(20, 184, 166, 0.34),
+    rgba(255, 176, 32, 0.16)
+  );
+  border-top: 2px solid #14b8a6;
+  border-bottom: 1px solid rgba(20, 184, 166, 0.5);
+  pointer-events: none;
+  animation: pip-code-scan 1.6s ease-in-out infinite;
+}
+@keyframes pip-code-scan {
+  0% {
+    top: 4px;
+  }
+  50% {
+    top: calc(100% - 26px);
+  }
+  100% {
+    top: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pip-scan-beam {
+    animation: none !important;
+    top: 8px;
+  }
+}

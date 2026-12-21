@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Lore",
+  "version": "0.1.32",
+  "identifier": "org.lorelearn.app",
+  "build": {
+    "frontendDist": "../lore-web/dist",
+    "devUrl": "http://127.0.0.1:8881",
+    "beforeDevCommand": "sh -c 'trunk serve --config \"$(git rev-parse --show-toplevel)/lore-web/Trunk.toml\"'",
+    "beforeBuildCommand": "sh -c 'trunk build --release --config \"$(git rev-parse --show-toplevel)/lore-web/Trunk.toml\"'"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Lore",
+        "width": 390,
+        "height": 844,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src https://www.youtube-nocookie.com https://*.piped.video; connect-src 'self' ipc: http://ipc.localhost https:; object-src 'none'; base-uri 'none'; form-action 'none'; media-src 'self' blob: https:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/icon-192.png",
+      "icons/icon-512.png"
+    ],
+    "android": {
+      "debugApplicationIdSuffix": ".debug"
+    }
+  }
+}

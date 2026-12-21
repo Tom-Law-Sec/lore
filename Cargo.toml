@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["lore-core", "lore-gen", "lore-api", "lore-web"]
+exclude = ["src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+# Workspace dependencies are added per phase as crates start using them
+# (LORE-BUILD.md §18: small commits, one concern each).
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+# Phase 2: client-side routing (plan §6). 0.8.x is the router for leptos 0.8
+# (latest stable 0.8.17; the 0.9 line is pre-release). Default `csr` feature.
+leptos_router = "0.8"
+# Phase 2: the seed course + exercise types (lore-web renders them).
+lore-core = { path = "lore-core" }
+lore-gen = { path = "lore-gen" }
+
+# Smaller release builds: no debug symbols, whole-program LTO.
+# Full debug info for every dependency grew target/ to over 100 GB on UI.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

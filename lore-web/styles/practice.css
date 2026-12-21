@@ -1,0 +1,34 @@
+/* Study actions and the learner's saved lesson sections */
+.study-focus,.practice-result{display:flex;flex-direction:column;gap:12px;padding:18px;border:1px solid var(--line);border-radius:20px;color:var(--ink);background:var(--surface);min-width:0;overflow-wrap:anywhere}
+.focus-top,.mix-links{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.focus-top strong{font-size:17px}
+.focus-top span,.study-focus small{color:var(--muted);font-size:13px;font-weight:750}
+.study-focus progress{appearance:none;display:block;width:100%;height:8px;margin:0;border:0;border-radius:20px;overflow:hidden;background:var(--line)}
+.study-focus progress::-webkit-progress-bar{background:var(--line)}
+.study-focus progress::-webkit-progress-value{background:#17b994;border-radius:20px}
+.study-focus progress::-moz-progress-bar{background:#17b994}
+.study-focus a,.save-section{display:block;color:var(--ink);text-decoration:none;font-weight:800;line-height:1.4;border-radius:13px;padding:12px 14px;cursor:pointer}
+.study-focus .focus-link{background:#076c63;color:white;display:grid;gap:5px;border-bottom:3px solid #04524d}
+.focus-link small{color:#b4fff3;letter-spacing:.07em;font-size:12px;text-transform:uppercase}
+.focus-link strong{font-size:18px}
+.study-focus .retry-link{background:#fff0d6;color:#713d00}
+.study-focus details{border-top:1px solid var(--line);padding-top:7px;min-width:0}
+.study-focus summary{font-weight:850;font-size:16px;cursor:pointer;padding:7px 0}
+.study-focus p,.practice-result p{line-height:1.6;margin:6px 0 12px}
+.study-focus .unit-round{border-bottom:1px solid var(--line);border-radius:0;font-size:14px;padding-inline:0}
+.mix-links a{flex:auto;text-align:center;background:#058e8015;border:1px solid #058e8060;font-size:14px;padding:10px}
+.save-section{align-self:flex-start;border:1px solid var(--line);color:var(--ink);background:var(--surface);font:inherit;font-weight:800;font-size:14px;min-height:42px}
+.save-section[aria-pressed=true]{color:#724300;background:#fff2cf;border-color:#ffc640}
+.saved-note{padding:10px 0}
+.saved-note p{white-space:pre-line}
+.saved-note pre{font:14px/1.55 ui-monospace,monospace;overflow-wrap:anywhere}
+.practice-topic{font-size:14px;line-height:1.45;margin:0;color:var(--muted);font-weight:750}
+.practice-result{width:min(90%,440px);margin:12vh auto 0;text-align:center;padding:26px}
+.practice-result h1{font-size:28px;margin:0}
+.practice-result a{text-decoration:none}
+/* The course and counts now appear together in the study panel. */
+[data-testid="study-page"] > .screen-head .course-chip,
+[data-testid="study-page"] > .screen-head .screen-sub{display:none}
+.study-focus .focus-top strong{line-height:1.35}
+.study-focus .focus-top span{font-variant-numeric:tabular-nums}
+.study-focus a:hover,.save-section:hover{filter:brightness(.96)}

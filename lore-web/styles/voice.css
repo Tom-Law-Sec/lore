@@ -1,0 +1,10 @@
+.sound-drill {width:100%;margin-top:4px;padding-top:10px;border-top:1px solid var(--line)}
+.sound-drill p {margin:4px 0 8px;line-height:1.55;overflow-wrap:anywhere}
+.sound-drill button {margin:0 6px 6px 0}
+.sound-drill input {
+  display:block;width:100%;box-sizing:border-box;font:inherit;font-size:17px;
+  min-height:46px;color:var(--ink);background:var(--surface);
+  border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:6px 0 10px;
+}
+.sound-drill summary {cursor:pointer;padding:9px 0}
+.sound-drill canvas {display:block;width:min(100%,240px);height:auto;touch-action:none;background:white;border:1px solid var(--line);border-radius:14px;margin:6px auto}

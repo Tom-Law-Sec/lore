@@ -1,0 +1,8 @@
+//! Lore Tauri 2 library entry point (shared by Android and desktop targets).
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .run(tauri::generate_context!())
+        .expect("error while running Lore");
+}

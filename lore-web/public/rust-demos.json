@@ -1,0 +1,522 @@
+{
+  "What is Rust?": [
+    "Hello",
+    "Hello!",
+    "Add punctuation",
+    "Text inside quotes:Hello→Hello!",
+    "Instruction:println!",
+    "Screen:Hello→Hello!",
+    "Why do the quotes disappear? Rust needs a way to tell your instructions apart from the text you want to display. The opening quote says where the text starts. The closing quote says where it ends. To include a punctuation mark in the message, put it between those two boundaries. The exclamation mark after println belongs to the instruction itself.",
+    "Hello!"
+  ],
+  "What order do instructions run in?": [
+    "println!(\"Start\");\n    println!(\"Finish\");",
+    "println!(\"Finish\");\n    println!(\"Start\");",
+    "Swap the lines",
+    "First call:Start→Finish",
+    "Next call:Finish→Start",
+    "Lines printed:2",
+    "Read the first instruction and cover the one below it. What can the computer display so far? Start is just a word here. It cannot tell Rust to begin anything. Finish cannot tell it to stop. If we swap the two statements, both still run. The only thing that changes is which message reaches the screen first.",
+    "Finish\nStart"
+  ],
+  "Calculate a total": [
+    "second = 4",
+    "second = 8",
+    "Change 4 to 8",
+    "First value:3",
+    "Second value:4→8",
+    "Sum:7→11",
+    "Follow the values rather than the names. Replace first with 3 and second with its current number on paper. Now you can do the addition yourself. The print instruction never mentions either input. It reads the result already stored in total. This is why a change near the top can affect a line much further down.",
+    "11"
+  ],
+  "Choose between two messages": [
+    "number = 5",
+    "number = 4",
+    "Try a smaller number",
+    "Number:5→4",
+    "At least 5?:Yes→No",
+    "Branch:if→else",
+    "Try the number right on the boundary first. Exactly 5 qualifies because of the equals sign. Now move just below it. Rust checks the condition once and skips whichever block does not apply. Both print instructions exist in the file, but only one runs.",
+    "Below five"
+  ],
+  "Change a value or reuse a name": [
+    "total = 2",
+    "total = 6",
+    "Start at 6",
+    "Initial:2→6",
+    "After adding 3:5→9",
+    "After doubling:10→18",
+    "Read the right side before the left. When you see total = total + 3, the name on the right still means the old value. The new value replaces it only after Rust has finished adding. In contrast, the next let introduces another name that hides the first.",
+    "18"
+  ],
+  "Choose the right kind of value": [
+    "count = 3",
+    "count = 0",
+    "Try zero",
+    "Count:3→0",
+    "Test:3 > 0→0 > 0",
+    "Available:true→false",
+    "Notice that the label and price do not change. Only available depends on count. A comparison produces a true or false answer even when both things being compared are numbers. This lets you separate the question “how many?” from the question “are there any?”",
+    "A 2.5 false"
+  ],
+  "Group related values": [
+    "prices[1]",
+    "prices[2]",
+    "Select index 2",
+    "Prices:4 · 6 · 9",
+    "Position:1→2",
+    "Price:6→9",
+    "Count the gaps from the beginning of the array. To reach the first value, move zero places. To reach the third value, move two. That is why the last index of a three-item array is 2. Using 3 would go past the end.",
+    "A 9"
+  ],
+  "Return a value from a function": [
+    "double(4)",
+    "double(7)",
+    "Pass in 7",
+    "Input:4→7",
+    "Calculation:4 × 2→7 × 2",
+    "Returned:8→14",
+    "Trace the call as a short detour. The program pauses the calculation in main, runs double using the supplied number, then comes back with a result. Returning and printing are separate actions. Remove the print and the function still calculates the number.",
+    "14"
+  ],
+  "Convert numbers deliberately": [
+    "total as f64 / count as f64",
+    "(total / count) as f64",
+    "Convert after dividing",
+    "Inputs:7 and 2",
+    "Division:3.5→3",
+    "Converted:3.5→3.0",
+    "The order matters because integer division loses information. Once 7 divided by 2 has become the integer 3, converting it can only give the floating-point value 3.0. Rust displays that value as 3 here. It has no way to recover the missing half.",
+    "3"
+  ],
+  "Choose a value with if": [
+    "n = 0",
+    "n = -2",
+    "Try a negative value",
+    "Positive?:No",
+    "Negative?:No→Yes",
+    "Selected:zero→negative",
+    "Imagine crossing out each condition as it fails. With zero, neither comparison succeeds, leaving the last block. With a negative number, the second comparison succeeds and Rust stops looking. No other branch gets a chance to replace the chosen word.",
+    "negative"
+  ],
+  "Repeat a calculation": [
+    "1..=3",
+    "1..3",
+    "Exclude the end",
+    "Numbers:1 · 2 · 3→1 · 2",
+    "Running totals:1 · 3 · 6→1 · 3",
+    "Final sum:6→3",
+    "Watch the equals sign in the range. With it, Rust visits the upper limit. Without it, Rust stops just before that number. The body of the loop stays exactly the same. A small change in the range determines how many times the body runs.",
+    "3"
+  ],
+  "Skip one step or stop completely": [
+    "n < 3",
+    "n < 4",
+    "Skip one more turn",
+    "Skipped:1 · 2→1 · 2 · 3",
+    "First accepted:3→4",
+    "Returned:3→4",
+    "It is easy to read continue as “carry on with the next line”. Here it means “go back to the start of the loop”. The addition must happen before the check. Otherwise the number could stay below the limit for ever.",
+    "4"
+  ],
+  "Match a value to a case": [
+    "count = 2",
+    "count = 1",
+    "Match one item",
+    "Input:2→1",
+    "Pattern:_→1",
+    "Text:many→one",
+    "Rust tries the patterns in the order you wrote them. The underscore is a catch-all. Put it first and it would accept every number before the more specific cases got a chance. Keep that general case last.",
+    "one"
+  ],
+  "Where does text live?": [
+    "\"Hi\"",
+    "\"Hello\"",
+    "Use longer text",
+    "Before:Hi→Hello",
+    "Append:!",
+    "After:Hi!→Hello!",
+    "A String keeps track of where its text lives, how many bytes are used and how much space is available. Appending can reuse that space. If the text no longer fits, Rust can allocate a larger area. You can grow the text without managing those steps yourself.",
+    "Hello!"
+  ],
+  "When is a value released?": [
+    "println!(\"{note}\");",
+    "println!(\"{note}\"); println!(\"{note}\");",
+    "Read twice inside",
+    "Inside reads:1→2",
+    "End of block:Drop",
+    "Outside reads:0",
+    "Using the same String twice inside its scope is fine. The boundary that matters is the closing brace. Once execution passes it, the owner is gone. Moving the declaration into the outer block changes how long that owner exists.",
+    "Inside\nInside\nOutside"
+  ],
+  "Move ownership to a new name": [
+    "let second = first;",
+    "let second = first.clone(); println!(\"{first}\");",
+    "Keep a copy",
+    "First name:Moved→Usable",
+    "Second name:Owns text→Owns copy",
+    "Usable names:1→2",
+    "A move changes which name you may use. A clone creates another value that can live independently. In the copy version, try printing both names. The words look identical on screen, even though the ownership relationships are different.",
+    "Hello\nHello"
+  ],
+  "Copy a number or clone text": [
+    "other.push_str(\"!\");",
+    "other.push_str(\"?\");",
+    "Change the copy",
+    "Numbers:3 and 3",
+    "Original:Hi",
+    "Clone:Hi!→Hi?",
+    "Two identical values do not necessarily share storage. The number was copied automatically. The text was duplicated deliberately with clone. The quickest way to check independence is to change one copy and inspect the other.",
+    "3 3 Hi Hi?"
+  ],
+  "Pass ownership through a function": [
+    "finish(start)",
+    "finish(finish(start))",
+    "Call twice",
+    "Start:Ready",
+    "Calls:1→2",
+    "Final text:Ready.→Ready..",
+    "Follow ownership across the call. The inner function receives the String and returns it after appending a full stop. A second call can take that returned value immediately. The original name start is still unavailable even though a String comes back.",
+    "Ready.."
+  ],
+  "Read through a reference": [
+    "value = 4",
+    "value = 9",
+    "Borrow 9",
+    "Original:4→9",
+    "Read through &:4→9",
+    "New value:5→10",
+    "A reference gives the function access to an existing value. Reading the number and adding one creates a separate result. Look at the first number printed by main. It has exactly the same value it had before the call.",
+    "9 10"
+  ],
+  "Change the original through a reference": [
+    "add(&mut value);",
+    "add(&mut value); add(&mut value);",
+    "Borrow twice in turn",
+    "Start:4",
+    "First call:6",
+    "Final:6→8",
+    "Exclusive access is temporary. During the first call, add can change the number. That access ends when the call returns. A second call can then borrow the same number and see the previous change. These two borrows do not overlap.",
+    "8"
+  ],
+  "Keep the owner alive": [
+    "println!(\"{view}\");",
+    "println!(\"{view}\"); println!(\"{view}\");",
+    "Use the view twice",
+    "Owner:Outer block",
+    "Shared reads:1→2",
+    "Owner remains:Yes",
+    "The inner block can finish without destroying the String because only the reference was created there. Count how many times the text is printed. The last line always comes from the original owner after the temporary view has gone out of scope.",
+    "Ada\nAda\nAda"
+  ],
+  "Read a borrowing error": [
+    "word.push_str(\"!\");",
+    "word.push_str(\"!\"); word.push_str(\"?\");",
+    "Append again",
+    "Borrow reads:Hi",
+    "After change:Hi!",
+    "Final text:Hi!→Hi!?",
+    "When you see a borrowing error, look for the last line that still reads the reference. If that line comes after the proposed change, Rust must keep the shared borrow active. Finish the read first and both later changes become possible.",
+    "Hi\nHi!?"
+  ],
+  "Borrow a piece of text": [
+    "0..3",
+    "4..8",
+    "Borrow blue",
+    "Byte range:0..3→4..8",
+    "Bytes read:0 · 1 · 2→4 · 5 · 6 · 7",
+    "Slice:red→blue",
+    "The space between the words occupies position 3. To skip it, start the next slice at 4. The end position is the first byte you leave out, so a four-byte word starting at 4 ends at the boundary numbered 8.",
+    "blue"
+  ],
+  "Count bytes and characters": [
+    "café",
+    "cafe",
+    "Remove the accent",
+    "First 3 bytes:c a f",
+    "Last letter:2 bytes→1 byte",
+    "Total bytes:5→4",
+    "How can four letters occupy five bytes? UTF-8 needs different amounts of space for different characters. Swap the last letter for an unaccented e and the number of characters stays the same. Only the storage required changes.",
+    "4 4"
+  ],
+  "Read words without guessing positions": [
+    "red   blue",
+    "red   gold blue",
+    "Insert a word",
+    "First:red",
+    "Next:blue→gold",
+    "Last:—→blue",
+    "A word boundary is a better guide here than a fixed byte position. Adding a word changes where blue begins. The loop still reaches it because it looks for the next stretch of text between gaps each time.",
+    "red\ngold\nblue"
+  ],
+  "Pass part of an array to a function": [
+    "1..3",
+    "0..3",
+    "Include index 0",
+    "Slice:4 · 6→2 · 4 · 6",
+    "Values read:2→3",
+    "Total:10→12",
+    "The function has no knowledge of the rest of the array. It starts with the first item of the slice it receives. Changing the start of that slice changes which numbers are available to add, without changing the function.",
+    "12"
+  ],
+  "Give related values names": [
+    "width: 3",
+    "width: 5",
+    "Widen the rectangle",
+    "Width:3→5",
+    "Height:4",
+    "Area:12→20",
+    "Picture the rectangle as rows of equal length. Each extra column adds four squares because the height is four. Increasing the width by two should therefore increase the area by eight. Use this estimate to check the multiplication.",
+    "20"
+  ],
+  "Attach a calculation to a type": [
+    "Square::new(4)",
+    "Square::new(5)",
+    "Use side 5",
+    "Side:4→5",
+    "Calculation:4 × 4→5 × 5",
+    "Area:16→25",
+    "Think of the two calls as two different questions. How do I create a square? Ask the type with Square::new. What is the area of this particular square? Ask the existing value with s.area(). The method gets the side from that square.",
+    "25"
+  ],
+  "Represent one of several possibilities": [
+    "show(Light::On(3));",
+    "show(Light::Off);",
+    "Switch off twice",
+    "First:Off",
+    "Second:On(3)→Off",
+    "Second line:3→off",
+    "The light can carry a brightness only when it is on. The match gives you the number inside the On case, so you never need to guess what brightness an off light should have. Off has no number to read.",
+    "off\noff"
+  ],
+  "Handle a missing value": [
+    "show(None);",
+    "show(Some(4));",
+    "Supply a value",
+    "First:Some(0)",
+    "Second:None→Some(4)",
+    "Second line:missing→4",
+    "A missing reading and a reading of zero can lead to different decisions. With Option, neither case needs a special made-up number. Rust makes you decide what to do when the value is absent.",
+    "0\n4"
+  ],
+  "Handle one pattern at a time": [
+    "Some(2)",
+    "Some(3)",
+    "Start one higher",
+    "Initial:2→3",
+    "Numbers shown:2 · 1→3 · 2 · 1",
+    "Final:None",
+    "Think of next as the instruction for another turn. If it contains a number, print that number and decide what next should contain. When you store None, there is nothing for the next turn to unpack, so the loop finishes.",
+    "3\n2\n1\ndone"
+  ],
+  "Grow a list of numbers": [
+    "values.push(9);",
+    "values.push(9); values.push(12);",
+    "Append another item",
+    "Second value:6",
+    "Last value:9→12",
+    "Length:3→4",
+    "Adding at the end leaves the earlier positions alone. The value at position 1 is still 6. The length counts every entry, but the last position is one less than the length because the first position is zero.",
+    "6 4"
+  ],
+  "Remove a value and keep the rest": [
+    "2, 4, 6",
+    "2, 4, 6, 8",
+    "Add 8 before pop",
+    "Removed:6→8",
+    "Remaining:2 · 4→2 · 4 · 6",
+    "Length:2→3",
+    "Read the output in two parts. The first line tells you what was taken away. The rest shows what survived. If another value is added at the end before pop, that new value is removed first.",
+    "8\n2\n4\n6"
+  ],
+  "Look up a value by name": [
+    "counts.get(\"red\")",
+    "counts.get(\"blue\")",
+    "Look for blue",
+    "Stored key:red",
+    "Lookup:red→blue",
+    "Result:Some(3)→None",
+    "A lookup does not create an entry. When blue is missing, the if let pattern fails and its print instruction is skipped. An empty screen here is a valid result. An else branch could tell the user why nothing was found.",
+    ""
+  ],
+  "Process a sequence one step at a time": [
+    "*n * 2",
+    "*n * 3",
+    "Triple each number",
+    "Input:1 · 2 · 3",
+    "Mapped:2 · 4 · 6→3 · 6 · 9",
+    "Sum:12→18",
+    "Follow a single input through both operations. The first number becomes 2 and is added to the total. Rust then asks for the next number. There is no need to store all of the doubled numbers in another vector before adding them.",
+    "18"
+  ],
+  "When should a program stop?": [
+    "half_even(8)",
+    "half_even(12)",
+    "Halve 12",
+    "Input:8→12",
+    "Remainder:0",
+    "Half:4→6",
+    "The check happens before division. With either even input it succeeds, so there is no panic. If you type an odd number in the editor, expect the program to stop. That is a useful diagnostic here but a poor experience for a normal input mistake.",
+    "6"
+  ],
+  "Report a problem with Result": [
+    "divide(8, 0)",
+    "divide(8, 2)",
+    "Use a valid divisor",
+    "Divisor:0→2",
+    "Branch:Err→Ok",
+    "Result:zero divisor→4",
+    "Division by zero never takes place. The function checks first and hands the caller a description of the problem. The caller chooses to print that description. Give it a valid divisor and the very same match can display a number instead.",
+    "4"
+  ],
+  "Pass an error back with ?": [
+    "twice(3)",
+    "twice(0)",
+    "Pass zero",
+    "Input:3→0",
+    "Check:Ok→Err",
+    "Next step:Multiply→Return early",
+    "The question mark is a decision point. Trace the successful path all the way to multiplication. Then trace the failed path. The error leaves twice before the arithmetic starts, so there is no opportunity to turn the invalid input into a misleading numeric result.",
+    "too small"
+  ],
+  "Give each error a name": [
+    "check(\"\")",
+    "check(\"hello\")",
+    "Try five bytes",
+    "Length:0→5",
+    "Variant:Empty→TooLong",
+    "Message:empty→long",
+    "The caller can decide how to describe each problem without changing the checks themselves. If the text of a message changes, the enum still identifies the same error. That makes matching on the variant more reliable than comparing two messages.",
+    "long"
+  ],
+  "Choose a type when calling a function": [
+    "pair(2, 5)",
+    "pair(2, 8)",
+    "Change the second number",
+    "Type:integer",
+    "Second field:5→8",
+    "First letter:a",
+    "A single T applies throughout one call. It does not force every future call to use that type. That is why the next call can pair two characters, even though the previous call dealt with integers.",
+    "8 a"
+  ],
+  "Describe shared behaviour with a trait": [
+    "String::from(\"dot\")",
+    "String::from(\"point\")",
+    "Change the label",
+    "Type:Dot",
+    "Method:text()",
+    "Message:dot→point",
+    "The function show knows which operation it can call without knowing the words that operation will return. Change the implementation for Dot and notice that show itself needs no editing. This separation is the reason to introduce the trait.",
+    "point"
+  ],
+  "Read common trait names": [
+    "Level(2)",
+    "Level(1)",
+    "Compare equal levels",
+    "Left:2→1",
+    "Right:1",
+    "Greater?:true→false",
+    "Notice that the output uses two different abilities. Debug explains the shape of the value. The comparison answers a separate question. When both levels are 1, the greater-than test is false even though the values are equal.",
+    "Level(1) false"
+  ],
+  "Connect a returned reference to its inputs": [
+    "\"red\"",
+    "\"purple\"",
+    "Use a longer first word",
+    "First bytes:3→6",
+    "Second bytes:4",
+    "Chosen:blue→purple",
+    "The lifetime annotations do not choose which text is longer. The comparison does that at run time. The annotations explain why it is safe for the caller to keep reading whichever reference was returned.",
+    "purple"
+  ],
+  "Store a reference inside a struct": [
+    "\"Notes\"",
+    "\"Agenda\"",
+    "Change the owner’s text",
+    "Owner:Notes→Agenda",
+    "Borrow:h.text",
+    "Displayed:Notes→Agenda",
+    "Drawing an arrow from the field back to title is helpful. The struct stores access to the text. If the owner disappeared first, there would be nothing valid at the other end of that arrow. The lifetime parameter lets Rust check this relationship.",
+    "Agenda"
+  ],
+  "Check an expected result": [
+    "twice(3), 6",
+    "twice(5), 10",
+    "Test another input",
+    "Input:3→5",
+    "Expected:6→10",
+    "Check:Pass",
+    "A useful test states an expected result that you have worked out independently. Calling twice on both sides would prove very little because the same mistake could appear on both sides. Here you know in advance that two groups of five make ten.",
+    "passed"
+  ],
+  "Use tests to protect a change": [
+    "n < 5 {",
+    "n <= 4 {",
+    "Rewrite the boundary",
+    "Last fee:4",
+    "First free:5",
+    "Checks:Pass",
+    "For whole numbers, less than five and at most four give the same answer. The tests on either side of the change help confirm this. If these were fractional values, a number like 4.5 would show why the two conditions could mean different things.",
+    "checked"
+  ],
+  "Choose what a module exposes": [
+    "four_times(3)",
+    "four_times(5)",
+    "Pass 5 through both calls",
+    "Input:3→5",
+    "First double:6→10",
+    "Second double:12→20",
+    "The public function is the route into the module. It can reuse a private helper as many times as it needs. Code outside the module depends only on the name and behaviour of the public function.",
+    "20"
+  ],
+  "Understand crates and dependencies": [
+    "seen.insert(\"red\");",
+    "seen.insert(\"blue\");",
+    "Use two colours",
+    "First insert:red→blue",
+    "Second insert:red",
+    "Distinct:1→2",
+    "A set answers the question “which values have appeared?” That differs from counting how many insertions took place. There are two calls in both versions, but only the second version introduces two distinct values.",
+    "2"
+  ],
+  "Represent one expense": [
+    "kind: Kind::Purchase",
+    "kind: Kind::Refund",
+    "Record a refund",
+    "Amount:350",
+    "Kind:Purchase→Refund",
+    "Signed:350→−350",
+    "Start with an amount measured in pence, without a sign. Decide how it affects the total only when you inspect the kind. This keeps the meaning of the number in one place. A refund subtracts exactly what a purchase would have added.",
+    "-350"
+  ],
+  "Total entries without copying them": [
+    "pence: 50",
+    "pence: 125",
+    "Increase the refund",
+    "Purchase:350",
+    "Refund:50→125",
+    "Balance:300→225",
+    "Calculate the change before running the code. Raising the refund by 75 should reduce the total by exactly 75. If it increases instead, look at the arithmetic in the refund branch before changing anything else.",
+    "225"
+  ],
+  "Read an amount from text": [
+    "\"oops\"",
+    "\"25\"",
+    "Replace the invalid text",
+    "First:350",
+    "Second:−50",
+    "Last:Error→25",
+    "Parsing and adding are two different operations. The example tells you whether each piece of text can become a number. Only after a value has been read successfully can you safely add it to a running total.",
+    "350\n-50\n25"
+  ],
+  "Test the complete calculation": [
+    "\"350\", \"-50\"",
+    " \"320\", \"-20\"",
+    "Keep the same total",
+    "Purchase:350→320",
+    "Refund:50→20",
+    "Balance:300",
+    "Two different pairs of amounts can have the same total. This change keeps the expected result fixed, so the assertion should still pass. That alone cannot prove every case. The separate error test is important because it checks a different path entirely.",
+    "passed"
+  ]
+}

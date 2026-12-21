@@ -1,0 +1,451 @@
+[
+  {
+    "title": "Handle errors deliberately",
+    "subtitle": "Decide when a program should stop and when it can recover.",
+    "lessons": [
+      {
+        "name": "When should a program stop?",
+        "chapter": "09:36:03",
+        "intro": "A panic stops the current thread of work. In a simple program like this it ends the program. Use panic! for a broken assumption that makes continuing unsafe for the calculation. An ordinary missing input is usually something the caller can handle instead.",
+        "code": "fn half_even(n: i32) -> i32 {\n    if n % 2 != 0 {\n        panic!(\"expected an even number\");\n    }\n    n / 2\n}\nfn main() {\n    println!(\"{}\", half_even(8));\n}",
+        "trace": "The percent sign gives the remainder after division. The symbol != means not equal. Dividing 8 by 2 leaves no remainder, so the panic is skipped. The function returns 4. Only use this function where an earlier step guarantees an even number.",
+        "output": "4",
+        "wrong": [
+          "8",
+          "0"
+        ],
+        "question": "Which symbol gives the remainder?",
+        "answer": "%",
+        "alts": [
+          "/",
+          "!="
+        ],
+        "change": "Would half_even(7) return 3?",
+        "why": "No. Seven leaves a remainder and triggers panic before the division.",
+        "other": "Yes",
+        "practice": "Check the number 7 in main before calling half_even. For an odd number print odd instead of calling the function. Keep the function unchanged.",
+        "solution": "fn half_even(n: i32) -> i32 {\n    if n % 2 != 0 {\n        panic!(\"expected an even number\");\n    }\n    n / 2\n}\nfn main() {\n    let n = 7;\n    if n % 2 == 0 {\n        println!(\"{}\", half_even(n));\n    } else {\n        println!(\"odd\");\n    }\n}",
+        "expected": "odd",
+        "result_note": "The input passes the check. The program reaches the division and prints half of 8."
+      },
+      {
+        "name": "Report a problem with Result",
+        "chapter": "09:44:56",
+        "intro": "A Result tells the caller whether an operation succeeded. Ok carries the successful value. Err carries a description of the failure. In Result<i32, String> the two types tell us what each case holds.",
+        "code": "fn divide(a: i32, b: i32) -> Result<i32, String> {\n    if b == 0 {\n        Err(String::from(\"zero divisor\"))\n    } else {\n        Ok(a / b)\n    }\n}\nfn main() {\n    match divide(8, 0) {\n        Ok(n) => println!(\"{n}\"),\n        Err(message) => println!(\"{message}\"),\n    }\n}",
+        "trace": "Division by zero has no numeric answer. The function detects zero before dividing and returns Err. The match in main reads the message and prints it. The caller stays in control. For this example the inputs are small nonnegative integers.",
+        "output": "zero divisor",
+        "wrong": [
+          "0",
+          "8"
+        ],
+        "question": "Which variant carries the explanation of a failure?",
+        "answer": "Err",
+        "alts": [
+          "Ok",
+          "Some"
+        ],
+        "change": "What would divide(8, 2) contain?",
+        "why": "Ok(4). The divisor is nonzero and the quotient is 4.",
+        "other": "Err",
+        "practice": "Use a loop over [2,0] to call divide with 8 and each divisor. Handle both outcomes using the existing match.",
+        "solution": "fn divide(a: i32, b: i32) -> Result<i32, String> {\n    if b == 0 {\n        Err(String::from(\"zero divisor\"))\n    } else {\n        Ok(a / b)\n    }\n}\nfn main() {\n    for b in [2, 0] {\n        match divide(8, b) {\n            Ok(n) => println!(\"{n}\"),\n            Err(message) => println!(\"{message}\"),\n        }\n    }\n}",
+        "expected": "4\nzero divisor",
+        "result_note": "This text comes from the error branch. The program never attempts to divide by zero."
+      },
+      {
+        "name": "Pass an error back with ?",
+        "chapter": "09:44:56",
+        "intro": "A function can ask its caller to handle a failure. Put ? after a Result to take the value out of Ok or return an error immediately. The enclosing function must support returning that error.",
+        "code": "fn positive(n: i32) -> Result<i32, String> {\n    if n > 0 {\n        Ok(n)\n    } else {\n        Err(String::from(\"too small\"))\n    }\n}\nfn twice(n: i32) -> Result<i32, String> {\n    let x = positive(n)?;\n    Ok(x * 2)\n}\nfn main() {\n    match twice(3) {\n        Ok(x) => println!(\"{x}\"),\n        Err(e) => println!(\"{e}\"),\n    }\n}",
+        "trace": "The call positive(3) returns Ok(3). The question mark gives x the number 3. Multiplication then produces 6 and twice returns Ok(6). For zero, the question mark returns Err before multiplication, so main can display too small.",
+        "output": "6",
+        "wrong": [
+          "3",
+          "too small"
+        ],
+        "question": "Which symbol passes an error back here?",
+        "answer": "?",
+        "alts": [
+          "*",
+          ">"
+        ],
+        "change": "Does twice(0) reach the multiplication?",
+        "why": "No. The first call returns an error, so twice returns early.",
+        "other": "Yes",
+        "practice": "Check two inputs with ? in a function named add that adds them. Pass 3 and 0, and let main display the error.",
+        "solution": "fn positive(n: i32) -> Result<i32, String> {\n    if n > 0 {\n        Ok(n)\n    } else {\n        Err(String::from(\"too small\"))\n    }\n}\nfn add(n: i32, m: i32) -> Result<i32, String> {\n    let x = positive(n)?;\n    let y = positive(m)?;\n    Ok(x + y)\n}\nfn main() {\n    match add(3, 0) {\n        Ok(x) => println!(\"{x}\"),\n        Err(e) => println!(\"{e}\"),\n    }\n}",
+        "expected": "too small",
+        "result_note": "A positive input reaches the multiplication. The outer match takes 6 out of Ok and displays it."
+      },
+      {
+        "name": "Give each error a name",
+        "chapter": "09:44:56",
+        "intro": "When different failures need different responses, define an enum for the possible errors. This lets the caller match on an exact case without searching for words inside a message.",
+        "code": "enum Problem {\n    Empty,\n    TooLong,\n}\nfn check(s: &str) -> Result<(), Problem> {\n    if s.is_empty() {\n        Err(Problem::Empty)\n    } else if s.len() > 4 {\n        Err(Problem::TooLong)\n    } else {\n        Ok(())\n    }\n}\nfn main() {\n    match check(\"\") {\n        Ok(()) => println!(\"valid\"),\n        Err(Problem::Empty) => println!(\"empty\"),\n        Err(Problem::TooLong) => println!(\"long\"),\n    }\n}",
+        "trace": "The type () is called unit. It means success needs no extra value. The method is_empty checks for zero bytes. The next test checks for more than four bytes. The empty text triggers the first error. Each error has its own branch in main.",
+        "output": "empty",
+        "wrong": [
+          "long",
+          "valid"
+        ],
+        "question": "Which variant describes more than four bytes?",
+        "answer": "TooLong",
+        "alts": [
+          "Empty",
+          "Ok"
+        ],
+        "change": "Would four bytes be accepted?",
+        "why": "Yes. The test only rejects lengths greater than four or equal to zero.",
+        "other": "No",
+        "practice": "Change the maximum length to three bytes. Use a loop to check both cat and cats in that order. Print one result per line.",
+        "solution": "enum Problem {\n    Empty,\n    TooLong,\n}\nfn check(s: &str) -> Result<(), Problem> {\n    if s.is_empty() {\n        Err(Problem::Empty)\n    } else if s.len() > 3 {\n        Err(Problem::TooLong)\n    } else {\n        Ok(())\n    }\n}\nfn main() {\n    for word in [\"cat\", \"cats\"] {\n        match check(word) {\n            Ok(()) => println!(\"valid\"),\n            Err(Problem::Empty) => println!(\"empty\"),\n            Err(Problem::TooLong) => println!(\"long\"),\n        }\n    }\n}",
+        "expected": "valid\nlong",
+        "result_note": "The first check catches the empty string. The length check for longer strings never runs."
+      }
+    ]
+  },
+  {
+    "title": "Write reusable functions",
+    "subtitle": "Use type parameters, shared behaviour and lifetime annotations to describe what functions require.",
+    "lessons": [
+      {
+        "name": "Choose a type when calling a function",
+        "chapter": "05:31:50",
+        "intro": "A generic function works with more than one type. Write a type parameter such as T inside angle brackets after the function name. T stands for the particular type used in one call.",
+        "code": "fn pair<T>(a: T, b: T) -> (T, T) {\n    (a, b)\n}\nfn main() {\n    let nums = pair(2, 5);\n    let letters = pair('a', 'b');\n    println!(\"{} {}\", nums.1, letters.0);\n}",
+        "trace": "Both inputs have type T, so each call needs two values of the same type. The first call uses integers. The second uses characters. Both return a tuple. The dot positions select the second number and first letter.",
+        "output": "5 a",
+        "wrong": [
+          "2 b",
+          "2 a"
+        ],
+        "question": "Which symbol stands for the input type?",
+        "answer": "T",
+        "alts": [
+          "a",
+          "b"
+        ],
+        "change": "Can pair(2, 'b') use this definition?",
+        "why": "No. One T cannot be both an integer and a character in the same call.",
+        "other": "Yes",
+        "practice": "Use two type parameters A and B to accept different types. Return a tuple containing both. Call pair with 2 and the character b and print the two fields.",
+        "solution": "fn pair<A, B>(a: A, b: B) -> (A, B) {\n    (a, b)\n}\nfn main() {\n    let p = pair(2, 'b');\n    println!(\"{} {}\", p.0, p.1);\n}",
+        "expected": "2 b",
+        "result_note": "The number comes from position 1 of the first tuple. The letter comes from position 0 of the second."
+      },
+      {
+        "name": "Describe shared behaviour with a trait",
+        "chapter": "06:06:32",
+        "intro": "A trait lists operations that a type promises to provide. Here a trait named Label requires a method named text. A function can then ask for anything that supplies a label.",
+        "code": "trait Label {\n    fn text(&self) -> String;\n}\nstruct Dot;\nimpl Label for Dot {\n    fn text(&self) -> String {\n        String::from(\"dot\")\n    }\n}\nfn show<T: Label>(item: &T) {\n    println!(\"{}\", item.text());\n}\nfn main() {\n    show(&Dot);\n}",
+        "trace": "Dot is a struct with no fields. The impl block supplies its version of text. The condition T: Label is called a bound. It lets show rely on text being available. The caller passes a reference, so show only borrows the item.",
+        "output": "dot",
+        "wrong": [
+          "text",
+          "Label"
+        ],
+        "question": "Which name describes the required behaviour?",
+        "answer": "Label",
+        "alts": [
+          "Dot",
+          "String"
+        ],
+        "change": "Can show accept a type with no Label implementation?",
+        "why": "No. The bound requires the type to implement Label.",
+        "other": "Yes",
+        "practice": "Define a second fieldless struct called Line. Implement Label for it to return line, then call show on Dot and Line.",
+        "solution": "trait Label {\n    fn text(&self) -> String;\n}\nstruct Dot;\nimpl Label for Dot {\n    fn text(&self) -> String {\n        String::from(\"dot\")\n    }\n}\nfn show<T: Label>(item: &T) {\n    println!(\"{}\", item.text());\n}\nstruct Line;\nimpl Label for Line {\n    fn text(&self) -> String {\n        String::from(\"line\")\n    }\n}\nfn main() {\n    show(&Dot);\n    show(&Line);\n}",
+        "expected": "dot\nline",
+        "result_note": "The method supplies the lowercase text dot. The type name Dot is used in the code only."
+      },
+      {
+        "name": "Read common trait names",
+        "chapter": "11:08:28",
+        "intro": "A trait can give a type standard behaviour. Debug provides a way to inspect a value using {:?}. Clone makes an explicit duplicate. Copy lets an assignment duplicate a value automatically. PartialOrd supports comparisons such as > for values that can be compared.",
+        "code": "#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]\nstruct Level(i32);\nfn main() {\n    let a = Level(2);\n    let b = a;\n    println!(\"{:?} {}\", b, a > Level(1));\n}",
+        "trace": "Level is a struct with one unnamed field. The derive line asks Rust to generate the listed implementations. PartialEq supplies equality checks needed by PartialOrd. Copy lets us use a after assigning it to b. Debug shows the name and number, and 2 is greater than 1.",
+        "output": "Level(2) true",
+        "wrong": [
+          "Level(2) false",
+          "2 true"
+        ],
+        "question": "Which trait enables the {:?} display?",
+        "answer": "Debug",
+        "alts": [
+          "Copy",
+          "PartialOrd"
+        ],
+        "change": "Which trait lets a remain usable after the assignment?",
+        "why": "Copy. Without it this assignment would move the struct.",
+        "other": "Clone",
+        "practice": "Read the number from b.0 and create a new Level one higher. Print it with Debug and compare it with a using >.",
+        "solution": "#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]\nstruct Level(i32);\nfn main() {\n    let a = Level(2);\n    let b = a;\n    let c = Level(b.0 + 1);\n    println!(\"{:?} {}\", c, c > a);\n}",
+        "expected": "Level(3) true",
+        "result_note": "The first part shows the structure of b. The second part is the result of comparing the two levels."
+      },
+      {
+        "name": "Connect a returned reference to its inputs",
+        "chapter": "11:30:13",
+        "intro": "A function returning one of two borrowed strings must tell Rust how long the returned reference can be used. The annotation 'a names a lifetime shared by the input references and the result.",
+        "code": "fn longer<'a>(a: &'a str, b: &'a str) -> &'a str {\n    if a.len() >= b.len() {\n        a\n    } else {\n        b\n    }\n}\nfn main() {\n    let x = String::from(\"red\");\n    let y = String::from(\"blue\");\n    println!(\"{}\", longer(&x, &y));\n}",
+        "trace": "The function compares lengths in bytes and returns a borrowed slice. Both inputs must remain valid while the result is in use because the caller cannot assume which input will be chosen. The annotation describes this relationship. It does not keep either String alive.",
+        "output": "blue",
+        "wrong": [
+          "red",
+          "4"
+        ],
+        "question": "Which lifetime name connects the references?",
+        "answer": "'a",
+        "alts": [
+          "str",
+          "String"
+        ],
+        "change": "Does writing a lifetime annotation extend the life of the data?",
+        "why": "No. It tells Rust how the valid periods must relate.",
+        "other": "Yes",
+        "practice": "Write a shorter function that returns the shorter slice. Use <= to choose the first slice on a tie. Call it with the existing inputs.",
+        "solution": "fn shorter<'a>(a: &'a str, b: &'a str) -> &'a str {\n    if a.len() <= b.len() {\n        a\n    } else {\n        b\n    }\n}\nfn main() {\n    let x = String::from(\"red\");\n    let y = String::from(\"blue\");\n    println!(\"{}\", shorter(&x, &y));\n}",
+        "expected": "red",
+        "result_note": "Blue has four bytes and red has three. The returned reference points at the longer text."
+      },
+      {
+        "name": "Store a reference inside a struct",
+        "chapter": "11:30:13",
+        "intro": "A struct can borrow a piece of text. Its lifetime parameter tells Rust that the borrowed text must remain valid for as long as that field is used.",
+        "code": "struct Heading<'a> {\n    text: &'a str,\n}\nfn main() {\n    let title = String::from(\"Notes\");\n    let h = Heading { text: &title };\n    println!(\"{}\", h.text);\n}",
+        "trace": "The String named title owns the text. Creating h borrows that text. Rust uses the field type to view the borrowed String as a string slice. The print instruction reads through the field without copying the characters.",
+        "output": "Notes",
+        "wrong": [
+          "Heading",
+          "title"
+        ],
+        "question": "Which variable owns the String?",
+        "answer": "title",
+        "alts": [
+          "h",
+          "text"
+        ],
+        "change": "Can h.text be used after title is dropped?",
+        "why": "No. The struct stores a reference to the original text.",
+        "other": "Yes",
+        "practice": "Add a second borrowed field called detail with the same lifetime. Set it to Today and display the two fields with a space between them.",
+        "solution": "struct Heading<'a> {\n    text: &'a str,\n    detail: &'a str,\n}\nfn main() {\n    let title = String::from(\"Notes\");\n    let h = Heading {\n        text: &title,\n        detail: \"Today\",\n    };\n    println!(\"{} {}\", h.text, h.detail);\n}",
+        "expected": "Notes Today",
+        "result_note": "The field borrows the original characters. Reading the field shows the same word that was stored in title."
+      }
+    ]
+  },
+  {
+    "title": "Test and organise a Rust project",
+    "subtitle": "Check behaviour, improve an implementation and separate the public interface from internal details.",
+    "lessons": [
+      {
+        "name": "Check an expected result",
+        "chapter": "10:28:23",
+        "intro": "A test compares what code does with what you expect. The macro assert_eq! checks two values for equality. It stays silent when they match and panics when they differ.",
+        "code": "fn twice(n: i32) -> i32 {\n    n * 2\n}\nfn main() {\n    assert_eq!(twice(3), 6);\n    println!(\"passed\");\n}",
+        "trace": "The assertion compares the actual result 6 with the expected value 6. Only a successful check reaches the print line. In a Cargo project you can put the assertion in a function marked #[test] and run cargo test. Here main runs the same check in the browser.",
+        "output": "passed",
+        "wrong": [
+          "6",
+          "false"
+        ],
+        "question": "Which operation compares the actual and expected results?",
+        "answer": "assert_eq!",
+        "alts": [
+          "println!",
+          "twice"
+        ],
+        "change": "Would expecting 7 still print passed?",
+        "why": "No. A failed assertion panics before the print instruction.",
+        "other": "Yes",
+        "practice": "Add a second assertion for twice(0). After both checks, print the result of twice(5) on its own line below passed.",
+        "solution": "fn twice(n: i32) -> i32 {\n    n * 2\n}\nfn main() {\n    assert_eq!(twice(3), 6);\n    assert_eq!(twice(0), 0);\n    println!(\"passed\");\n    println!(\"{}\", twice(5));\n}",
+        "expected": "passed\n10",
+        "result_note": "The check itself produces no text. Seeing passed means execution reached the line after the check."
+      },
+      {
+        "name": "Use tests to protect a change",
+        "chapter": "10:28:23",
+        "intro": "Refactoring means changing how code is written while preserving what it does. Write down the results that matter before you edit. A boundary case is a value exactly where a rule changes.",
+        "code": "fn fee(n: i32) -> i32 {\n    if n < 5 {\n        2\n    } else {\n        0\n    }\n}\nfn main() {\n    assert_eq!(fee(4), 2);\n    assert_eq!(fee(5), 0);\n    println!(\"checked\");\n}",
+        "trace": "The fee disappears at 5. The checks cover just below the boundary and the boundary itself. Reversing the condition to n >= 5 and swapping the two results keeps the same rule. Run the checks again after editing.",
+        "output": "checked",
+        "wrong": [
+          "2",
+          "0"
+        ],
+        "question": "Which input sits exactly on the boundary?",
+        "answer": "5",
+        "alts": [
+          "4",
+          "2"
+        ],
+        "change": "Would changing only < to <= preserve the result at 5?",
+        "why": "No. That would charge 2 at the boundary and the second check would fail.",
+        "other": "Yes",
+        "practice": "Reverse the condition and swap the results. Keep the two checks and add one for 6. Print the result for 6 after checked.",
+        "solution": "fn fee(n: i32) -> i32 {\n    if n >= 5 {\n        0\n    } else {\n        2\n    }\n}\nfn main() {\n    assert_eq!(fee(4), 2);\n    assert_eq!(fee(5), 0);\n    assert_eq!(fee(6), 0);\n    println!(\"checked\");\n    println!(\"{}\", fee(6));\n}",
+        "expected": "checked\n0",
+        "result_note": "Both checks completed. The message would be missing if either side of the boundary gave the wrong fee."
+      },
+      {
+        "name": "Choose what a module exposes",
+        "chapter": "10:28:23",
+        "intro": "A module groups related code under a name. Write mod to create one. By default functions inside it are private. The word pub lets code outside the module call the selected function when the module itself is accessible.",
+        "code": "mod maths {\n    fn twice(n: i32) -> i32 {\n        n * 2\n    }\n    pub fn four_times(n: i32) -> i32 {\n        twice(twice(n))\n    }\n}\nuse maths::four_times;\nfn main() {\n    println!(\"{}\", four_times(3));\n}",
+        "trace": "The use line brings the public name four_times into the current scope. It doubles 3 to get 6, then doubles 6 to get 12. The helper twice stays private because only the module needs it.",
+        "output": "12",
+        "wrong": [
+          "6",
+          "3"
+        ],
+        "question": "Which function is public?",
+        "answer": "four_times",
+        "alts": [
+          "twice",
+          "main"
+        ],
+        "change": "Can main call maths::twice directly here?",
+        "why": "No. The helper is private to the module.",
+        "other": "Yes",
+        "practice": "Add a public function eight_times that calls twice on the result of four_times. Import it and call it with 3. Keep twice private.",
+        "solution": "mod maths {\n    fn twice(n: i32) -> i32 {\n        n * 2\n    }\n    pub fn eight_times(n: i32) -> i32 {\n        twice(four_times(n))\n    }\n    pub fn four_times(n: i32) -> i32 {\n        twice(twice(n))\n    }\n}\nuse maths::eight_times;\nfn main() {\n    println!(\"{}\", eight_times(3));\n}",
+        "expected": "24",
+        "result_note": "The two calls to twice produce 6 and then 12. Only the final result leaves the module."
+      },
+      {
+        "name": "Understand crates and dependencies",
+        "chapter": "10:28:23",
+        "intro": "A crate is a unit of Rust code compiled together. A binary crate runs as a program and a library crate supplies reusable code. Cargo is Rust’s project tool. A Cargo.toml file describes a package and lists external libraries under [dependencies].",
+        "code": "use std::collections::HashSet;\nfn main() {\n    let mut seen = HashSet::new();\n    seen.insert(\"red\");\n    seen.insert(\"red\");\n    println!(\"{}\", seen.len());\n}",
+        "trace": "This program uses std, Rust’s standard library. The use line imports HashSet, a collection that keeps each distinct value once. Inserting red twice leaves just one entry. No extra download is needed. An external crate would need a dependency entry before you could import it.",
+        "output": "1",
+        "wrong": [
+          "2",
+          "red"
+        ],
+        "question": "Which file lists external dependencies?",
+        "answer": "Cargo.toml",
+        "alts": [
+          "main.rs",
+          "HashSet"
+        ],
+        "change": "Does importing HashSet from std need an external dependency?",
+        "why": "No. The standard library already provides it.",
+        "other": "Yes",
+        "practice": "Use a loop to insert red, blue, red and green instead of the two insert calls. Print how many distinct colours remain.",
+        "solution": "use std::collections::HashSet;\nfn main() {\n    let mut seen = HashSet::new();\n    for colour in [\"red\", \"blue\", \"red\", \"green\"] {\n        seen.insert(colour);\n    }\n    println!(\"{}\", seen.len());\n}",
+        "expected": "3",
+        "result_note": "The second insertion supplies a value that the set already contains. Its size therefore stays at one."
+      }
+    ]
+  },
+  {
+    "title": "Build a small expense summary",
+    "subtitle": "Combine the ideas you have practised to read amounts, total them and catch invalid input.",
+    "lessons": [
+      {
+        "name": "Represent one expense",
+        "chapter": "03:40:04",
+        "intro": "Suppose you need the total of several expenses. First decide what one entry must record. Use a whole number of pence for the amount and an enum to distinguish a purchase from a refund. This keeps the meaning of the number explicit.",
+        "code": "enum Kind {\n    Purchase,\n    Refund,\n}\nstruct Entry {\n    pence: i32,\n    kind: Kind,\n}\nfn main() {\n    let item = Entry {\n        pence: 350,\n        kind: Kind::Purchase,\n    };\n    let signed = match item.kind {\n        Kind::Purchase => item.pence,\n        Kind::Refund => -item.pence,\n    };\n    println!(\"{signed}\");\n}",
+        "trace": "The struct keeps amount and kind together. We count a purchase as positive and a refund as negative. The minus sign before item.pence reverses its sign. For the purchase, the match returns the original 350 pence.",
+        "output": "350",
+        "wrong": [
+          "-350",
+          "0"
+        ],
+        "question": "Which field distinguishes purchases from refunds?",
+        "answer": "kind",
+        "alts": [
+          "pence",
+          "signed"
+        ],
+        "change": "What value would a refund of 350 contribute?",
+        "why": "-350. A refund reduces the total.",
+        "other": "350",
+        "practice": "Create a second entry for a refund of 50 pence. Apply the same match to that entry and display the sum of the two signed amounts.",
+        "solution": "enum Kind {\n    Purchase,\n    Refund,\n}\nstruct Entry {\n    pence: i32,\n    kind: Kind,\n}\nfn main() {\n    let item = Entry {\n        pence: 350,\n        kind: Kind::Purchase,\n    };\n    let signed = match item.kind {\n        Kind::Purchase => item.pence,\n        Kind::Refund => -item.pence,\n    };\n    let refund = Entry {\n        pence: 50,\n        kind: Kind::Refund,\n    };\n    let value = match refund.kind {\n        Kind::Purchase => refund.pence,\n        Kind::Refund => -refund.pence,\n    };\n    println!(\"{}\", signed + value);\n}",
+        "expected": "300",
+        "result_note": "The purchase adds 350 pence. The refund branch is available but this entry does not use it."
+      },
+      {
+        "name": "Total entries without copying them",
+        "chapter": "02:24:06",
+        "intro": "An expense total needs to read each entry without taking ownership of the list. Give a function a borrowed slice and work through the entries in order. The amounts here are small enough to fit in an i32.",
+        "code": "enum Kind {\n    Purchase,\n    Refund,\n}\nstruct Entry {\n    pence: i32,\n    kind: Kind,\n}\nfn total(items: &[Entry]) -> i32 {\n    let mut sum = 0;\n    for item in items {\n        match item.kind {\n            Kind::Purchase => sum += item.pence,\n            Kind::Refund => sum -= item.pence,\n        }\n    }\n    sum\n}\nfn main() {\n    let items = [\n        Entry {\n            pence: 350,\n            kind: Kind::Purchase,\n        },\n        Entry {\n            pence: 50,\n            kind: Kind::Refund,\n        },\n    ];\n    println!(\"{}\", total(&items));\n}",
+        "trace": "The loop reads a reference to each entry. A purchase increases sum with += and a refund decreases it with -=. Starting at zero gives 350 and then 300. Because total only borrowed the array, main can still check its length.",
+        "output": "300",
+        "wrong": [
+          "400",
+          "350"
+        ],
+        "question": "Which type borrows the entries?",
+        "answer": "&[Entry]",
+        "alts": [
+          "i32",
+          "Kind"
+        ],
+        "change": "Can main still read items after calling total?",
+        "why": "Yes. The function reads the slice without consuming the array.",
+        "other": "No",
+        "practice": "Add a purchase of 25 pence. Print the number of entries and their total separated by a space.",
+        "solution": "enum Kind {\n    Purchase,\n    Refund,\n}\nstruct Entry {\n    pence: i32,\n    kind: Kind,\n}\nfn total(items: &[Entry]) -> i32 {\n    let mut sum = 0;\n    for item in items {\n        match item.kind {\n            Kind::Purchase => sum += item.pence,\n            Kind::Refund => sum -= item.pence,\n        }\n    }\n    sum\n}\nfn main() {\n    let items = [\n        Entry {\n            pence: 350,\n            kind: Kind::Purchase,\n        },\n        Entry {\n            pence: 50,\n            kind: Kind::Refund,\n        },\n        Entry {\n            pence: 25,\n            kind: Kind::Purchase,\n        },\n    ];\n    println!(\"{} {}\", items.len(), total(&items));\n}",
+        "expected": "3 325",
+        "result_note": "The purchase contributes 350 and the refund subtracts 50. The function returns the balance of 300 pence."
+      },
+      {
+        "name": "Read an amount from text",
+        "chapter": "09:44:56",
+        "intro": "An amount typed into a form starts as text. Parsing means turning that text into a value of a known type. We’ll use signed pence, so a minus sign marks a refund. The method parse::<i32>() asks for an integer and returns a Result.",
+        "code": "fn amount(text: &str) -> Result<i32, String> {\n    match text.parse::<i32>() {\n        Ok(n) => Ok(n),\n        Err(_) => Err(String::from(\"invalid amount\")),\n    }\n}\nfn main() {\n    for s in [\"350\", \"-50\", \"oops\"] {\n        match amount(s) {\n            Ok(n) => println!(\"{n}\"),\n            Err(e) => println!(\"{e}\"),\n        }\n    }\n}",
+        "trace": "The first two strings contain valid integers. The last does not. The underscore in Err(_) ignores the original error details. Our function returns a short message instead. Each input gets its own match, so an error need not prevent checking another input.",
+        "output": "350\n-50\ninvalid amount",
+        "wrong": [
+          "350\n50\n0",
+          "invalid amount"
+        ],
+        "question": "Which method converts the text?",
+        "answer": "parse",
+        "alts": [
+          "println!",
+          "match"
+        ],
+        "change": "Would an invalid amount automatically turn into zero?",
+        "why": "No. Parsing fails and the Err branch supplies an explanation.",
+        "other": "Yes",
+        "practice": "Keep a running total of the valid amounts. Print the error when it occurs and the total on the following line. Use the same three inputs.",
+        "solution": "fn amount(text: &str) -> Result<i32, String> {\n    match text.parse::<i32>() {\n        Ok(n) => Ok(n),\n        Err(_) => Err(String::from(\"invalid amount\")),\n    }\n}\nfn main() {\n    let mut sum = 0;\n    for s in [\"350\", \"-50\", \"oops\"] {\n        match amount(s) {\n            Ok(n) => sum += n,\n            Err(e) => println!(\"{e}\"),\n        }\n    }\n    println!(\"{sum}\");\n}",
+        "expected": "invalid amount\n300",
+        "result_note": "The minus sign survives parsing. The third line contains an explanation because the last input is not a number."
+      },
+      {
+        "name": "Test the complete calculation",
+        "chapter": "09:44:56",
+        "intro": "Before using the summary, decide what to do when an entry is invalid. Here we want a complete total or a clear error. We’ll stop on the first invalid amount. Test both a purchase with a refund and an input that cannot be read.",
+        "code": "fn total(rows: &[&str]) -> Result<i32, String> {\n    let mut sum: i32 = 0;\n    for row in rows {\n        let n = match row.parse::<i32>() {\n            Ok(n) => n,\n            Err(_) => return Err(String::from(\"invalid\")),\n        };\n        sum = match sum.checked_add(n) {\n            Some(v) => v,\n            None => return Err(String::from(\"too large\")),\n        };\n    }\n    Ok(sum)\n}\nfn main() {\n    assert_eq!(total(&[\"350\", \"-50\"]), Ok(300));\n    assert_eq!(total(&[\"bad\"]), Err(String::from(\"invalid\")));\n    println!(\"passed\");\n}",
+        "trace": "The type &[&str] borrows a list of text slices. The word return ends the function immediately. The method checked_add gives Some for a sum that fits and None if it would overflow the integer type. The two assertions check success and invalid input. In a Cargo project, cargo clippy can also point out suspicious code. It cannot decide which total is correct for you.",
+        "output": "passed",
+        "wrong": [
+          "300",
+          "invalid"
+        ],
+        "question": "Which operation detects a sum that is too large?",
+        "answer": "checked_add",
+        "alts": [
+          "parse",
+          "println!"
+        ],
+        "change": "What should an empty list return?",
+        "why": "Ok(0). The loop never runs and the starting total is zero.",
+        "other": "Err",
+        "practice": "Add a check for an empty list. Also check that adding 1 to 2147483647, the largest i32, returns the too large error. Keep the existing checks. After passed print the total for 350, -50 and 25 using match.",
+        "solution": "fn total(rows: &[&str]) -> Result<i32, String> {\n    let mut sum: i32 = 0;\n    for row in rows {\n        let n = match row.parse::<i32>() {\n            Ok(n) => n,\n            Err(_) => return Err(String::from(\"invalid\")),\n        };\n        sum = match sum.checked_add(n) {\n            Some(v) => v,\n            None => return Err(String::from(\"too large\")),\n        };\n    }\n    Ok(sum)\n}\nfn main() {\n    assert_eq!(total(&[\"350\", \"-50\"]), Ok(300));\n    assert_eq!(total(&[\"bad\"]), Err(String::from(\"invalid\")));\n    assert_eq!(total(&[]), Ok(0));\n    assert_eq!(total(&[\"2147483647\", \"1\"]), Err(String::from(\"too large\")));\n    println!(\"passed\");\n    match total(&[\"350\", \"-50\", \"25\"]) {\n        Ok(n) => println!(\"{n}\"),\n        Err(e) => println!(\"{e}\"),\n    }\n}",
+        "expected": "passed\n325",
+        "result_note": "The final message appears only after both checks finish. One verifies a numeric result and the other verifies the failure case."
+      }
+    ]
+  }
+]
