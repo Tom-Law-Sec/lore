@@ -71,7 +71,12 @@ pub fn FlashcardsView() -> impl IntoView {
     let game_state = use_game_state();
     let flipped = RwSignal::new(false);
     let show_source = RwSignal::new(false);
-    let selected_topic = RwSignal::new("all".to_string());
+    // Study links here with ?topic=<lesson id>.
+    let selected_topic = RwSignal::new(
+        leptos_router::hooks::use_query_map()
+            .with_untracked(|q| q.get("topic"))
+            .unwrap_or_else(|| "all".to_string()),
+    );
 
     // Keep deck synced with any completed lessons in the active course.
     Effect::new(move |_| {
@@ -220,30 +225,32 @@ pub fn FlashcardsView() -> impl IntoView {
                     <div class="fc-card" data-testid="fc-card">
                         <p class="fc-front">{card.front.clone()}</p>
                         <div class="voice-tools" data-mode="practice" data-course=catalog.get().active_course().title.clone() data-text=card.front.clone()></div>
-                        {reading.clone().map(|r| view! {
-                            <p class="fc-reading" data-testid="fc-reading">{r}</p>
-                        })}
-                        {card.hint.clone().filter(|h| reading.as_deref() != Some(h.as_str())).map(|h| view! {
-                            <p class="fc-hint">{h}</p>
-                        })}
-
+                        // The reading and hint can hold the answer, so they wait for the flip.
                         {move || flipped.get().then(|| view! {
                             <div class="fc-answer" data-testid="fc-answer">
                                 <p class="fc-back">{card.back.clone()}</p>
+                                {reading.clone().map(|r| view! {
+                                    <p class="fc-reading" data-testid="fc-reading">{r}</p>
+                                })}
+                                {card.hint.clone().filter(|h| reading.as_deref() != Some(h.as_str())).map(|h| view! {
+                                    <p class="fc-hint">{h}</p>
+                                })}
                                 <div class="voice-tools" data-text=card.back.clone()></div>
                             </div>
                         })}
                     </div>
 
-                    <button
-                        type="button"
-                        class="feedback-sourced fc-source-btn"
-                        data-testid="fc-source-toggle"
-                        on:click=move |_| show_source.update(|v| *v = !*v)
-                    >
-                        <Icon icon=icondata::LuShieldCheck />
-                        <span>"Explain · see source"</span>
-                    </button>
+                    {source.is_some().then(|| view! {
+                        <button
+                            type="button"
+                            class="feedback-sourced fc-source-btn"
+                            data-testid="fc-source-toggle"
+                            on:click=move |_| show_source.update(|v| *v = !*v)
+                        >
+                            <Icon icon=icondata::LuShieldCheck />
+                            <span>"See source"</span>
+                        </button>
+                    })}
 
                     {move || {
                         if show_source.get() {
@@ -324,6 +331,9 @@ pub fn FlashcardsView() -> impl IntoView {
         </div>
     }
 }
+
+/// The built-in Japanese course. The concept map is drawn for its two units only.
+pub const SEED_COURSE: &str = "jp-basics";
 
 /// Deterministic inline SVG concept map (`/study/mindmap`).
 #[component]
@@ -473,14 +483,46 @@ pub fn MindMapView() -> impl IntoView {
 /// Printable one-page cheat sheet (`/study/cheatsheet`).
 #[component]
 pub fn CheatSheetView() -> impl IntoView {
-    let sheet = generate_cheat_sheet(&lore_core::course());
+    let catalog = use_course_catalog();
+    let game_state = use_game_state();
+    let course = catalog.get_untracked().active_course();
+    let rows: Vec<_> = if course.id == SEED_COURSE {
+        generate_cheat_sheet(&course)
+            .entries
+            .into_iter()
+            .map(|e| {
+                let source = Some((e.source.url, e.source.title));
+                (e.phrase, e.reading, e.meaning, e.usage, source)
+            })
+            .collect()
+    } else {
+        let done = game_state.get_untracked().completed_lessons;
+        course
+            .units
+            .iter()
+            .flat_map(|u| &u.lessons)
+            .filter(|l| done.contains(&l.id))
+            .flat_map(|l| &l.teach_cards)
+            .map(|c| {
+                let usage = match c.key_points.first() {
+                    Some(point) => point.clone(),
+                    None => c.explanation.split_inclusive(". ").take(2).collect(),
+                };
+                let example = c.example_code_or_phrase.clone().unwrap_or_default();
+                (c.title.clone(), String::new(), example, usage, None)
+            })
+            .collect()
+    };
 
     view! {
         <div class="screen cheat-sheet" data-testid="study-cheatsheet">
             <StudySubHeader
                 title="Cheat sheet"
-                subtitle="One page, printable & source-cited"
+                subtitle="Key points from your finished lessons, ready to print"
             />
+            {rows.is_empty().then(|| view! {
+                <p class="screen-notice">"Finish a lesson and its key points appear here."</p>
+            })}
 
             <button
                 type="button"
@@ -492,25 +534,26 @@ pub fn CheatSheetView() -> impl IntoView {
             </button>
 
             <div class="cheat-list">
-                {sheet
-                    .entries
+                {rows
                     .into_iter()
-                    .map(|entry| view! {
+                    .map(|(phrase, reading, meaning, usage, source)| view! {
                         <div class="cheat-row" data-testid="cheat-row">
                             <div class="cheat-head">
-                                <span class="cheat-phrase">{entry.phrase}</span>
-                                <span class="cheat-reading">{entry.reading}</span>
+                                <span class="cheat-phrase">{phrase}</span>
+                                <span class="cheat-reading">{reading}</span>
                             </div>
-                            <p class="cheat-meaning">{entry.meaning}</p>
-                            <p class="cheat-usage">{entry.usage}</p>
-                            <a
-                                href=entry.source.url
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="cheat-source-link"
-                            >
-                                {format!("Source: {}", entry.source.title)}
-                            </a>
+                            <p class="cheat-meaning" style="white-space:pre-wrap">{meaning}</p>
+                            <p class="cheat-usage">{usage}</p>
+                            {source.map(|(url, title)| view! {
+                                <a
+                                    href=url
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="cheat-source-link"
+                                >
+                                    {format!("Source: {title}")}
+                                </a>
+                            })}
                         </div>
                     })
                     .collect_view()}

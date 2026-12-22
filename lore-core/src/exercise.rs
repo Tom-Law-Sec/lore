@@ -141,14 +141,31 @@ pub enum Answer {
     Text(String),
 }
 
-/// Normalise free text for comparison: trim, collapse whitespace runs, and
-/// casefold. Japanese is compared against the explicit `accept` list (no fuzzy
-/// matching). Exposed for tests + the later API/persistence layers.
+/// Normalise free text for comparison: trim, collapse whitespace runs, casefold,
+/// and fold what a phone or Japanese keyboard types differently (curly quotes,
+/// full-width ASCII, a closing full stop). Japanese is compared against the
+/// explicit `accept` list (no fuzzy matching). Exposed for tests + the later
+/// API/persistence layers.
 pub fn normalise(text: &str) -> String {
-    text.split_whitespace()
+    let folded: String = text
+        .chars()
+        .map(|c| match c {
+            '‘' | '’' | 'ʼ' => '\'',
+            '“' | '”' => '"',
+            // Full-width forms sit at a fixed distance from ASCII.
+            '\u{FF01}'..='\u{FF5E}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
+            c => c,
+        })
+        .collect();
+    let joined = folded
+        .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
-        .to_lowercase()
+        .to_lowercase();
+    match joined.trim_end_matches(['.', '。']).trim_end() {
+        "" => joined, // the answer is the full stop itself
+        bare => bare.to_string(),
+    }
 }
 
 /// Grade an answer against an exercise. Pure: no side effects. An exercise is
@@ -158,30 +175,56 @@ pub fn grade(exercise: &Exercise, answer: &Answer) -> bool {
         Exercise::MultipleChoice { correct, .. } => {
             matches!(answer, Answer::Choice(sel) if *sel == *correct)
         }
-        Exercise::TapToBuild { expected, .. } => {
-            matches!(answer, Answer::Sequence(seq) if seq == expected)
+        Exercise::TapToBuild {
+            tiles, expected, ..
+        } => {
+            matches!(answer, Answer::Sequence(seq) if same_order(tiles, seq, expected))
         }
-        Exercise::MatchPairs { pairs, .. } => match answer {
-            Answer::Pairs(user) => pairs_equivalent(user, pairs),
+        Exercise::MatchPairs {
+            left, right, pairs, ..
+        } => match answer {
+            Answer::Pairs(user) => pairs_equivalent(left, right, user, pairs),
             _ => false,
         },
         Exercise::FillBlank { accept, .. } => text_matches(answer, accept),
         Exercise::TypeAnswer { accept, .. } => text_matches(answer, accept),
-        Exercise::ReorderLines { expected, .. } => {
-            matches!(answer, Answer::Sequence(seq) if seq == expected)
+        Exercise::ReorderLines {
+            lines, expected, ..
+        } => {
+            matches!(answer, Answer::Sequence(seq) if same_order(lines, seq, expected))
         }
     }
 }
 
+/// Two tiles with the same text look identical, so either one is right.
+fn same_order(items: &[String], user: &[usize], correct: &[usize]) -> bool {
+    let text = |i: &usize| items.get(*i);
+    user.len() == correct.len()
+        && user
+            .iter()
+            .zip(correct)
+            .all(|(u, c)| u == c || (text(u).is_some() && text(u) == text(c)))
+}
+
 /// True if the user's pairs are equivalent to the correct pairs. The order the
 /// user forms the pairs in does not matter (they may tap across columns in any
-/// order), so both sides are sorted before comparing.
-fn pairs_equivalent(user: &[(usize, usize)], correct: &[(usize, usize)]) -> bool {
-    let mut u = user.to_vec();
-    let mut c = correct.to_vec();
-    u.sort_unstable();
-    c.sort_unstable();
-    u == c
+/// order), so both sides are sorted before comparing. Labels are compared rather
+/// than positions, because two identical labels cannot be told apart.
+fn pairs_equivalent(
+    left: &[String],
+    right: &[String],
+    user: &[(usize, usize)],
+    correct: &[(usize, usize)],
+) -> bool {
+    let labels = |pairs: &[(usize, usize)]| {
+        let mut out: Vec<_> = pairs
+            .iter()
+            .map(|(l, r)| (left.get(*l), right.get(*r)))
+            .collect();
+        out.sort_unstable();
+        out
+    };
+    labels(user) == labels(correct)
 }
 
 /// True if the answer is text that normalises to one of the accepted answers.
@@ -217,6 +260,39 @@ mod tests {
         assert_eq!(normalise("   "), "");
         // Tabs / newlines collapse too.
         assert_eq!(normalise("a\tb\nc"), "a b c");
+    }
+
+    #[test]
+    fn normalise_folds_keyboard_variants_but_keeps_code_marks() {
+        assert_eq!(normalise("don’t"), normalise("don't"));
+        assert_eq!(normalise("２０"), "20");
+        assert_eq!(normalise("ありがとう。"), "ありがとう");
+        assert_eq!(normalise("."), ".");
+        assert_ne!(normalise("println!"), normalise("println"));
+    }
+
+    #[test]
+    fn identical_labels_are_interchangeable() {
+        let text = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let pairs = Exercise::MatchPairs {
+            id: "m".into(),
+            prompt: prompt("State at room temperature"),
+            left: text(&["oxygen", "iron", "helium"]),
+            right: text(&["gas", "solid", "gas"]),
+            pairs: vec![(0, 0), (1, 1), (2, 2)],
+            explanation: None,
+        };
+        assert!(grade(&pairs, &Answer::Pairs(vec![(0, 2), (1, 1), (2, 0)])));
+        assert!(!grade(&pairs, &Answer::Pairs(vec![(0, 1), (1, 0), (2, 2)])));
+        let tiles = Exercise::TapToBuild {
+            id: "t".into(),
+            prompt: prompt("Build it"),
+            tiles: text(&["the", "cat", "the", "mat"]),
+            expected: vec![0, 1, 2, 3],
+            explanation: None,
+        };
+        assert!(grade(&tiles, &Answer::Sequence(vec![2, 1, 0, 3])));
+        assert!(!grade(&tiles, &Answer::Sequence(vec![1, 0, 2, 3])));
     }
 
     // ---- MultipleChoice --------------------------------------------------

@@ -30,9 +30,9 @@ The new Android package installs separately from older development versions. Syn
 
 ## Add a teacher
 
-Open **Me → AI Providers**. Choose a local OpenAI-compatible endpoint reachable from the server, or configure a provider account. A model is required for generating courses. The installer does not download a model or activate paid services.
+Open **Me → AI Providers**. Choose a local OpenAI-compatible endpoint reachable from the server, or configure a provider account. A model is required for generating courses. The installer does not download a model or activate paid services. For a local engine, set a context length of at least 16,384 tokens, and 32,768 if it fits. Some engines default to 4,096 and silently drop the teaching rules. **Test connection** warns you when it can tell. See [Choosing a model](docs/teaching-methods.md#choosing-a-model).
 
-For ChatGPT or Antigravity, install the official Codex or Antigravity command under the service account. To enable interactive account linking, run `touch ~/.local/share/lore/accounts/enabled` on your trusted instance. Open **Subscription accounts**, sign in, select your lead or reviewers and save the team. Claude subscriptions support manual handoff. See [Teaching team](docs/teaching-team.md).
+For ChatGPT or Antigravity, install the official Codex or Antigravity command under the service account. New installations allow account linking from the app. On an older one run `touch ~/.local/share/lore/accounts/enabled`. Delete that file to turn linking off. Open **Subscription accounts**, sign in, select your lead or reviewers and save the team. Anthropic does not allow other apps to sign in with a Claude plan. Max, Ultra and Team plans include [monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that work with a Claude API key. See [Teaching team](docs/teaching-team.md).
 
 ## Optional features
 
@@ -45,11 +45,19 @@ For ChatGPT or Antigravity, install the official Codex or Antigravity command un
 * Check the service with `systemctl --user status lore.service` or `journalctl --user -u lore.service`. Stop it with `systemctl --user disable --now lore.service`. Remove any proxy or Serve mapping separately.
 * Back up `~/.local/share/lore/data` while the service is stopped. Protect `~/.config/lore` and `~/.local/share/lore/accounts` as secrets. Never commit them. Do not mount the home directory or data directory as a web root.
 * Sign out of a session in **AI Providers**. Sessions expire after 24 hours or a server restart. Restarting invalidates all sessions. Rotate a lost key with `(umask 077; openssl rand -hex 32 > ~/.config/lore/access.key.new && mv ~/.config/lore/access.key.new ~/.config/lore/access.key)`, then restart the service.
-* Local course copies remain available on the device. Clear site or application data before giving a device to someone else or connecting it to a different server. Android cloud backup is disabled. Your selected providers may receive prompts, lesson context or submitted answers.
+* [What Lore stores and what it sends](PRIVACY.md) lists every outside service. Local course copies remain available on the device. Clear site or application data before giving a device to someone else or connecting it to a different server. Android cloud backup is disabled. Your selected providers may receive prompts, lesson context or submitted answers.
 * The API listens only on loopback. The optional Unix socket is owner-only. Static files and health are public to anyone reaching the host. This is a private, single-learner service. It has no tenant isolation.
 
 ## Build and test
 
 Use Rust stable with the wasm32-unknown-unknown target and Trunk 0.22.2. Build the client with `(cd lore-web && trunk build --release)` and the API with `cargo build --locked --release -p lore-api`. Run `cargo test --workspace` and `python3 scripts/test-subscriptions.py`. See [developer setup](docs/web-testing.md) for running the pair. Android uses Tauri 2, Java 21, the Android SDK and NDK. Build with `cargo tauri android build --apk --target aarch64` and sign with your own private signing key.
 
-Lore is distributed under [GPL-3.0-or-later](LICENSE). Third-party components retain their respective licenses.
+After changing dependencies, run `python3 scripts/third_party_licenses.py` so the shipped notices stay complete.
+
+## Accuracy
+
+An AI model writes most lessons, questions and feedback, and it can be wrong. Lore checks structure, runs code where it can and matches some claims to sources. It cannot confirm that a lesson is correct. Check anything that matters, above all in health, law, money and safety, with a qualified person or an authoritative source.
+
+## License
+
+Lore is distributed under [GPL-3.0-or-later](LICENSE). Bundled fonts, icons, libraries and crates keep their own licenses, collected in [THIRD_PARTY_LICENSES.txt](lore-web/public/licenses/THIRD_PARTY_LICENSES.txt) and in the app under **Me → Open-source licenses**. Lore is not affiliated with the products and services it names.

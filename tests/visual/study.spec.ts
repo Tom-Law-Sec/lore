@@ -17,12 +17,14 @@ test.describe('Phase 4 Study & FSRS', () => {
     await page.waitForSelector('[data-testid="fc-due-count"]', { timeout: 30_000 });
 
     await expect(page.getByTestId('fc-due-count')).toHaveText('10 due');
-    await expect(page.getByTestId('fc-reading')).toHaveText('konnichiwa');
+    // The reading can be the answer, so it stays hidden until the flip.
+    await expect(page.getByTestId('fc-reading')).toHaveCount(0);
     await page.getByTestId('fc-source-toggle').click();
     await expect(page.getByTestId('fc-source-box')).toBeVisible();
 
     await page.getByTestId('fc-flip').click();
     await expect(page.getByTestId('fc-answer')).toBeVisible();
+    await expect(page.getByTestId('fc-reading')).toHaveText('konnichiwa');
     await page.screenshot({ path: 'test-results/phase4-flashcards.png' });
 
     await page.getByTestId('fc-rate-good').click();
@@ -64,6 +66,7 @@ test.describe('Phase 4 Study & FSRS', () => {
   });
 
   test('mind map and cheat sheet render sourced items', async ({ page }) => {
+    await seedJapaneseCourse(page);
     await page.goto('/study/mindmap');
     await page.waitForSelector('[data-testid="study-mindmap"]', { timeout: 30_000 });
     await expect(page.locator('.mm-node')).toHaveCount(9);
@@ -73,6 +76,28 @@ test.describe('Phase 4 Study & FSRS', () => {
     await page.goto('/study/cheatsheet');
     await page.waitForSelector('[data-testid="study-cheatsheet"]', { timeout: 30_000 });
     await expect(page.getByTestId('cheat-row')).toHaveCount(10);
+  });
+
+  test('another course gets its own cheat sheet and never the Japanese one', async ({ page }) => {
+    const card = { title: 'Owning a value', explanation: 'One owner at a time.', example_code_or_phrase: 'let a = b;', key_points: ['A move ends the old name'] };
+    const course = { id: 'rust-x', topic: 'Rust', title: 'Rust', level: 'Beginner', library_items: [], kit_items: [],
+      units: [{ id: '1', title: 'Moves', title_ja: '', colour: '#FFB020', status: 'ready', summary: '',
+        lessons: [{ id: 'rust-x-1.1', title: 'Moves', objective: '', teach_cards: [card], exercises: [], practical: null }] }] };
+    await page.addInitScript(c => localStorage.setItem('lore.courses.v1', JSON.stringify({ courses: [c], active_course_id: c.id })), course);
+    await page.goto('/study/cheatsheet');
+    await expect(page.getByTestId('study-cheatsheet')).toContainText('Finish a lesson', { timeout: 30_000 });
+    await expect(page.getByTestId('cheat-row')).toHaveCount(0);
+    await page.evaluate(() => {
+      const game = JSON.parse(localStorage.getItem('lore.game_state.v1')!);
+      game.completed_lessons.push('rust-x-1.1');
+      localStorage.setItem('lore.game_state.v1', JSON.stringify(game));
+    });
+    await page.reload();
+    await expect(page.getByTestId('cheat-row')).toHaveCount(1, { timeout: 30_000 });
+    await expect(page.getByTestId('cheat-row')).toContainText('A move ends the old name');
+    await page.goto('/study');
+    await expect(page.getByText('Cheat sheet')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('Mind map')).toHaveCount(0);
   });
 
   test('Study prompt router dispatches cheat sheet request', async ({ page }) => {

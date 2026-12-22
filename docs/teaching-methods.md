@@ -6,6 +6,18 @@ Lore embeds [the teaching skill](../skills/teach-a-lesson/SKILL.md) at build tim
 
 The lesson writer receives a short excerpt from the last available lesson. This is context for a recap, never evidence that a learner has mastered it. Generated lessons must include at least three teaching cards and an example. The additional beginner checks compare vocabulary and answers with the cards. These checks cannot guarantee that an explanation is clear or that a model has followed every instruction.
 
+Replies to one learner use [a second skill](../skills/tutor-a-learner/SKILL.md) in its place. It covers hints, corrections and feedback, and it is less than half as long, which leaves a small local model more room for the conversation.
+
+Every lesson also passes fixed checks after the model replies. A question is sent back when its options repeat, when it uses “all of the above”, when the right answer is far longer than the others, or when the question shows its own answer. Lore then moves the right answer out of the slot the model chose, because models favour the first one.
+
+## Choosing a model
+
+Any provider can teach. What matters is that the model follows long instructions and returns complete JSON.
+
+- **Hosted.** The defaults are current as of December 2026. Vendors retire models, so choose another in **AI Providers** if a lesson fails with a 404. Lore moves its own retired defaults forward for you.
+- **Local.** Use an instruction-tuned model of about 8B parameters or more, and the largest that fits in memory with a 16,384 token context. 32,768 is better. A lesson request holds the teaching rules, the sources and the previous lesson. For Ollama set `OLLAMA_CONTEXT_LENGTH=32768` on the server. For llama.cpp start `llama-server -c 32768`. Lore asks the engine to constrain its output to JSON when it supports that.
+- **Both.** Let a local model write the lessons and add a hosted reviewer under [Teaching team](teaching-team.md), or the reverse.
+
 ## Checking the Rust lessons
 
 The [Rust lesson data](../lore-api/lessons) contains worked examples, output, variations, video chapter offsets and reference solutions. The lessons API omits reference solutions. With a local Lore API running, use `python3 scripts/check_rust_course.py` to compile the examples and solutions through the same sandbox the learner uses. This checks output only. The practical review also asks the selected model to evaluate the submitted approach.

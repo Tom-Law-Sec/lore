@@ -2,7 +2,7 @@
 //! - `StudyPage` (`lore-06-study.png`): 6 generator tiles + prompt box + study book items
 //! - `LibraryPage` (`lore-07-library.png`): filter chips + vetted external resources
 //! - `PipTutorPage`: interactive Pip companion with hints-first quick prompts
-//! - `MePage`: streak, XP, daily goal progress, claimable daily quests, practice days, energy toggle
+//! - `MePage`: streak, XP, daily goal progress, claimable daily quests, practice days
 
 use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
@@ -63,6 +63,7 @@ pub fn StudyPage() -> impl IntoView {
         ),
     ];
 
+    let has_map = move || catalog.with(|c| c.active_course().id == super::study_views::SEED_COURSE);
     let on_submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let q = query.get_untracked();
@@ -86,7 +87,14 @@ pub fn StudyPage() -> impl IntoView {
                 navigate(&format!("/practice/unit-{unit}"), Default::default());
                 return;
             }
-            StudyRequestKind::MindMap => "/study/mindmap",
+            StudyRequestKind::MindMap if has_map() => "/study/mindmap",
+            StudyRequestKind::MindMap => {
+                notice.set(Some(
+                    "There is no mind map for this course. Ask Pip for a diagram of any topic."
+                        .into(),
+                ));
+                return;
+            }
             StudyRequestKind::AudioRecap => {
                 notice.set(Some(
                     "Audio recap was removed for language accuracy — opening flashcards.".into(),
@@ -136,8 +144,9 @@ pub fn StudyPage() -> impl IntoView {
             <super::practice::StudyTools/>
 
             <div class="study-grid">
-                {tiles
+                {move || tiles
                     .into_iter()
+                    .filter(|t| t.4 != "/study/mindmap" || has_map())
                     .map(|(title, sub, tone, kind, href)| {
                         let icon = match kind {
                             "lu-layers" => view! { <Icon icon=icondata::LuCopy /> }.into_any(),
@@ -161,6 +170,7 @@ pub fn StudyPage() -> impl IntoView {
                     type="text"
                     class="study-ask-input"
                     placeholder="Try “3 questions” or “unit 2 checkpoint”"
+                    aria-label="What do you want to practise?"
                     prop:value=move || query.get()
 
 
@@ -559,6 +569,7 @@ pub fn LibraryPage() -> impl IntoView {
                         view! {
                             <button
                                 type="button"
+                                aria-pressed=move || is_active().to_string()
                                 class=move || if is_active() { "chip chip-selected" } else { "chip" }
                                 on:click=move |_| filter.set(f)
                             >
@@ -717,18 +728,21 @@ pub fn PipTutorPage() -> impl IntoView {
         let cb = Closure::once(move |ok: bool, status: u16, body: String| {
             sending.set(false);
             if ok && let Ok(reply) = serde_json::from_str::<PipTutorReply>(&body) {
-                if key != history_key.get_untracked() {
+                // Save first. The learner may have left this screen or course while
+                // the model was thinking, and the reply should still be there.
+                let mut saved: Vec<(String, String)> = crate::state::lore_storage_get(&key)
+                    .and_then(|s| serde_json::from_str(&s).ok())
+                    .unwrap_or_default();
+                saved.push((user_msg, reply.explanation.clone()));
+                let extra = saved.len().saturating_sub(8);
+                saved.drain(..extra);
+                if let Ok(json) = serde_json::to_string(&saved) {
+                    crate::state::lore_storage_set(&key, &json);
+                }
+                if history_key.try_get_untracked().as_ref() != Some(&key) {
                     return;
                 }
-                history.update(|h| {
-                    h.push((user_msg, reply.explanation.clone()));
-                    if h.len() > 8 {
-                        h.remove(0);
-                    }
-                    if let Ok(json) = serde_json::to_string(h) {
-                        crate::state::lore_storage_set(&key, &json);
-                    }
-                });
+                history.set(saved);
                 if reply.refused_direct_answer {
                     pip_trigger.set(Some(PipTrigger::Wrong));
                     pip_state.set(PipState::Idle);
@@ -739,7 +753,10 @@ pub fn PipTutorPage() -> impl IntoView {
             } else {
                 pip_trigger.set(Some(PipTrigger::Wrong));
                 pip_state.set(PipState::Idle);
-                if prompt_input.get_untracked().is_empty() {
+                if prompt_input
+                    .try_get_untracked()
+                    .is_some_and(|s| s.is_empty())
+                {
                     prompt_input.set(user_msg);
                 }
                 error_msg.set(Some(extract_api_error(status, &body)));
@@ -793,6 +810,7 @@ pub fn PipTutorPage() -> impl IntoView {
                     class="ta-input"
                     data-testid="pip-tab-input"
                     placeholder="Ask Pip anything..."
+                    aria-label="Your question for Pip"
                     prop:value=move || prompt_input.get()
                     on:input=move |ev| prompt_input.set(event_target_value(&ev))
                     on:keydown=move |ev: leptos::ev::KeyboardEvent| {
@@ -960,6 +978,7 @@ pub fn MePage() -> impl IntoView {
                     class="ta-input"
                     data-testid="checkin-note"
                     placeholder="Optional note (e.g. finished ownership lab)"
+                    aria-label="Note for this session"
                     prop:value=move || checkin_note.get()
                     on:input=move |ev| checkin_note.set(event_target_value(&ev))
                 />
@@ -1095,6 +1114,7 @@ pub fn MePage() -> impl IntoView {
                                 <button
                                     type="button"
                                     data-testid=format!("theme-{val}")
+                                    aria-pressed=move || is_active().to_string()
                                     class=move || {
                                         if is_active() {
                                             "onboard-choice onboard-choice-active"
@@ -1110,25 +1130,6 @@ pub fn MePage() -> impl IntoView {
                         })
                         .collect_view()}
                 </div>
-                <div class="me-setting-row">
-                    <span class="me-goal-title">"Energy limit (optional)"</span>
-                    <button
-                        type="button"
-                        data-testid="energy-toggle"
-                        class=move || {
-                            if game_state.get().energy_enabled {
-                                "chip chip-selected"
-                            } else {
-                                "chip"
-                            }
-                        }
-                        on:click=move |_| {
-                            game_state.update(|gs| gs.energy_enabled = !gs.energy_enabled);
-                        }
-                    >
-                        {move || if game_state.get().energy_enabled { "On" } else { "Off" }}
-                    </button>
-                </div>
                 <a href="/settings/ai" class="btn btn-ghost me-new-course-btn" data-testid="me-ai-settings">
                     "AI providers (Local · Claude · ChatGPT · Gemini · Antigravity)"
                 </a>
@@ -1137,10 +1138,15 @@ pub fn MePage() -> impl IntoView {
                 </a>
             </div>
 
+            <p class="screen-sub">
+                "An AI model writes most lessons and feedback and can be wrong. Check anything that matters, such as health, law, money or safety, with a qualified person."
+            </p>
             <div class="me-meta-row">
                 <a href="/labs" class="me-gallery-link">"Open code, speech & cyber labs"</a>
                 " · "
                 <a href="/gallery" class="me-gallery-link">"Component gallery (dev)"</a>
+                " · "
+                <a href="/licenses/THIRD_PARTY_LICENSES.txt" target="_blank" class="me-gallery-link">"Open-source licenses"</a>
             </div>
         </div>
     }

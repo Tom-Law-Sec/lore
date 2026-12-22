@@ -87,11 +87,7 @@ pub fn PathEntry() -> impl IntoView {
             .units
             .iter()
             .any(|u| matches!(u.status, UnitStatus::Building | UnitStatus::Queued));
-        if !needs_poll
-            || polling.get_untracked()
-            || active.id == "jp-basics"
-            || active.id == "lore-empty"
-        {
+        if !needs_poll || polling.get() || active.id == "jp-basics" || active.id == "lore-empty" {
             return;
         }
         polling.set(true);
@@ -100,7 +96,10 @@ pub fn PathEntry() -> impl IntoView {
             let url = resolve_api_url(&format!("/api/courses/{cid}"));
             let fcb = Closure::once(move |ok: bool, _code: u16, body: String| {
                 polling.set(false);
-                if ok && let Ok(updated) = serde_json::from_str::<Course>(&body) {
+                if ok
+                    && let Ok(updated) = serde_json::from_str::<Course>(&body)
+                    && !catalog.with_untracked(|c| c.courses.contains(&updated))
+                {
                     catalog.update(|cat| cat.upsert_preserve_active(updated));
                 }
             });

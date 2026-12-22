@@ -23,7 +23,7 @@ pub const PRACTICAL_AND_FILE_FORMATS_RULE: &str = "PRACTICAL LAB & FILE FORMAT R
 /// Timestamped video-snippet rule applied across all AI providers.
 pub const VIDEO_SNIPPET_RULE: &str = "VIDEO SNIPPET RULE: When recommending free tutorial videos (e.g. YouTube/NewPipe/Piped), cite exact `[start_secs, end_secs]` clip windows and concise bullet notes for ONLY the relevant segment — never ask learners to watch an entire multi-hour video.";
 
-/// Anti-cheating Socratic tutor + dynamic Brilliant-style animated diagram rule applied across all AI providers.
+/// Anti-cheating Socratic tutor + dynamic animated diagram rule applied across all AI providers.
 pub const TUTOR_NO_CHEATING_AND_DIAGRAMS_RULE: &str = "SOCRATIC TUTOR & DYNAMIC DIAGRAMS RULE: When acting as Pip the tutor, NEVER give the direct answer to an active quiz, exercise, test, or coding/lab task, and NEVER complete work for the learner. If asked for the answer or a shortcut, politely refuse and explain that Pip only guides understanding based on what the learner has studied so far. When a visual genuinely clarifies the concept (or the learner explicitly asks for one), dynamically emit a JSON `diagram` matching Lore's schema (`kind`: `function_graph` with `graph_spec.curve` in `quadratic`/`sine`/`linear`/`exponential`/`points`; `force_vector` with optional 2D `vectors: [{label, angle_deg, magnitude, color}]`; `energy_balance` with optional `bars: [{label, value_pct, color}]`; or `concept_flow` with 2-6 `nodes: [{label, detail}]`), plus 3 concise `steps`. When a visual is NOT helpful (e.g. a brief acknowledgement or simple definition), set `diagram` to `null`.";
 
 /// Mandatory teach-before-quiz pedagogy rule applied across all AI providers & `lore-gen`.
@@ -119,10 +119,22 @@ impl AiProviderKind {
     pub fn default_model(self) -> &'static str {
         match self {
             AiProviderKind::LocalLlama => "",
-            AiProviderKind::Claude => "claude-sonnet-4-5",
-            AiProviderKind::ChatGpt => "gpt-4.1",
-            AiProviderKind::Gemini => "gemini-2.5-pro",
+            AiProviderKind::Claude => "claude-sonnet-5-6",
+            AiProviderKind::ChatGpt => "gpt-6-luna",
+            AiProviderKind::Gemini => "gemini-3.8-flash",
             AiProviderKind::Antigravity => "gemini-2.5-pro",
+        }
+    }
+
+    /// Earlier Lore defaults that the vendor has retired or scheduled to shut down.
+    /// Saving any setting stored them, so most installs hold one nobody chose.
+    /// Sources (checked 2026-12-22): Anthropic, OpenAI and Gemini deprecation pages.
+    fn retired_default(self) -> Option<&'static str> {
+        match self {
+            AiProviderKind::Claude => Some("claude-sonnet-4-5"), // retired 2026-11-30
+            AiProviderKind::ChatGpt => Some("gpt-4.1"),          // shuts down 2027-01-14
+            AiProviderKind::Gemini => Some("gemini-2.5-pro"),    // rerouted 2026-12-01
+            _ => None,
         }
     }
 
@@ -205,6 +217,12 @@ impl AiProviderSettings {
         for p in &mut self.providers {
             if p.endpoint_path.trim().is_empty() {
                 p.endpoint_path = p.kind.default_endpoint_path().to_string();
+            }
+            // A proxy may still serve the old name, so only the vendor's own endpoint moves.
+            if p.base_url == p.kind.default_base_url()
+                && p.kind.retired_default() == Some(p.model.as_str())
+            {
+                p.model = p.kind.default_model().to_string();
             }
         }
     }

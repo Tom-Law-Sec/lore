@@ -1,9 +1,7 @@
 //! Spaced repetition scheduler (LORE-BUILD.md §5, §11, Phase 4 gate).
 //!
-//! Uses the official `fsrs` crate (v7, desired retention `0.9`) on native targets
-//! and a matching pure-Rust DSR fallback on `wasm32-unknown-unknown` so both
-//! client and server share identical `SrsCard` / `ReviewRating` / `ReviewLogEntry`
-//! types.
+//! Uses the official `fsrs` crate (v7, desired retention `0.9`) on the client and
+//! the server, over one shared `SrsCard` / `ReviewRating` / `ReviewLogEntry`.
 
 use serde::{Deserialize, Serialize};
 
@@ -150,7 +148,6 @@ pub fn due_cards(deck: &[SrsCard], now_ts: i64) -> Vec<&SrsCard> {
     due
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn compute_next_state(
     previous: Option<MemorySnapshot>,
     rating: ReviewRating,
@@ -181,54 +178,6 @@ fn compute_next_state(
             stability: chosen.memory.stability,
             stability_fast: chosen.memory.stability_fast,
             difficulty: chosen.memory.difficulty,
-        },
-        interval,
-    )
-}
-
-#[cfg(target_arch = "wasm32")]
-fn compute_next_state(
-    previous: Option<MemorySnapshot>,
-    rating: ReviewRating,
-    elapsed_days: u32,
-) -> (MemorySnapshot, u32) {
-    // Lightweight FSRS-compatible DSR curve for offline WASM sessions.
-    let (s, d) = match previous {
-        None => match rating {
-            ReviewRating::Again => (0.6_f32, 7.0_f32),
-            ReviewRating::Hard => (1.5, 6.2),
-            ReviewRating::Good => (3.2, 5.2),
-            ReviewRating::Easy => (6.0, 4.0),
-        },
-        Some(prev) => {
-            let r = (1.0 + (elapsed_days as f32) / (9.0 * prev.stability.max(0.5))).powf(-1.0);
-            let next_d = match rating {
-                ReviewRating::Again => (prev.difficulty + 1.2).min(10.0),
-                ReviewRating::Hard => (prev.difficulty + 0.4).min(10.0),
-                ReviewRating::Good => (prev.difficulty - 0.1).max(1.0),
-                ReviewRating::Easy => (prev.difficulty - 0.7).max(1.0),
-            };
-            let next_s = match rating {
-                ReviewRating::Again => (prev.stability * 0.35).max(0.5),
-                ReviewRating::Hard => (prev.stability * (1.2 + 0.2 * (1.0 - r))).max(1.0),
-                ReviewRating::Good => (prev.stability * (1.85 + 0.6 * (1.0 - r)) * (11.0 - next_d)
-                    / 6.0)
-                    .max(prev.stability + 1.0),
-                ReviewRating::Easy => (prev.stability * (2.6 + 0.8 * (1.0 - r)) * (11.0 - next_d)
-                    / 5.5)
-                    .max(prev.stability + 2.0),
-            };
-            (next_s, next_d)
-        }
-    };
-
-    // At R = 0.9, interval ≈ stability.
-    let interval = s.round().max(1.0) as u32;
-    (
-        MemorySnapshot {
-            stability: s,
-            stability_fast: s,
-            difficulty: d,
         },
         interval,
     )
@@ -328,5 +277,24 @@ mod tests {
         let back: SrsCard = serde_json::from_str(&json).expect("deserialize card");
         assert_eq!(reviewed, back);
         assert_eq!(log.rating, ReviewRating::Good);
+    }
+
+    #[test]
+    fn a_forgotten_mature_card_returns_soon() {
+        let now = 1_800_000_000;
+        let mut card = SrsCard::new("c1", "q", "a", None, "1", "lesson", now);
+        let mut at = now;
+        while card.scheduled_days < 60 {
+            card = schedule_review(&card, ReviewRating::Good, at).0;
+            at = card.due_ts;
+        }
+        let before = card.scheduled_days;
+        let (lapsed, _) = schedule_review(&card, ReviewRating::Again, at);
+        assert!(
+            lapsed.scheduled_days <= 7,
+            "{before} -> {}",
+            lapsed.scheduled_days
+        );
+        assert_eq!(lapsed.lapses, card.lapses + 1);
     }
 }

@@ -35,9 +35,11 @@
     <link data-trunk rel="copy-dir" href="public/icons" />
     <link data-trunk rel="copy-dir" href="public/vendor" />
     <link data-trunk rel="copy-dir" href="public/kana" />
+    <link data-trunk rel="copy-dir" href="public/licenses" />
     <link rel="manifest" href="manifest.webmanifest" />
   </head>
   <body>
+    <p id="boot" role="status" style="position:fixed;inset:0;margin:0;display:grid;place-items:center;font:800 24px Nunito,system-ui,sans-serif;color:#D98A00">Lore</p>
     <!-- Register the service worker (PWA offline app-shell, plan §6). Guarded so
          non-browser/SSR contexts and browsers without SW support are unaffected.
          Registered at the root path; the site is served from / by Caddy. -->

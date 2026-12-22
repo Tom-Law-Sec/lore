@@ -378,6 +378,27 @@ impl GameState {
         }
     }
 
+    /// Credit one practice day. A streak of 0 always restarts at 1, and a Streak
+    /// Save covers exactly one missed day.
+    fn advance_streak(&mut self, today: LocalDate) {
+        let missed = self
+            .last_practice_day
+            .as_deref()
+            .and_then(LocalDate::from_iso)
+            .map(|prev| today.to_epoch_days() - prev.to_epoch_days());
+        match missed {
+            _ if self.streak == 0 => self.streak = 1,
+            Some(..=0) => {} // same day, or the clock moved back
+            Some(1) => {
+                self.streak += 1;
+                self.award_streak_save_milestone();
+            }
+            Some(2) if self.streak_freezes > 0 => self.streak_freezes -= 1,
+            _ => self.streak = 1,
+        }
+        self.last_practice_day = Some(today.to_iso());
+    }
+
     /// Record a study-schedule participation check-in. `Completed` and `Partial`
     /// credit practice participation for the day and keep the streak alive.
     pub fn record_check_in(
@@ -398,27 +419,7 @@ impl GameState {
             note: note.trim().to_string(),
         });
         if matches!(status, CheckInStatus::Completed | CheckInStatus::Partial) {
-            if self.last_practice_day.as_deref() != Some(day.as_str()) {
-                if let Some(prev_iso) = &self.last_practice_day {
-                    if let (Some(prev), Some(curr)) =
-                        (LocalDate::from_iso(prev_iso), LocalDate::from_iso(&day))
-                    {
-                        let gap = curr.to_epoch_days() - prev.to_epoch_days();
-                        if gap == 1 {
-                            self.streak += 1;
-                        } else if gap > 1 && self.streak_freezes > 0 {
-                            self.streak_freezes -= 1;
-                        } else if gap > 1 {
-                            self.streak = 1;
-                        }
-                    } else {
-                        self.streak = 1;
-                    }
-                } else {
-                    self.streak = 1;
-                }
-                self.last_practice_day = Some(day.clone());
-            }
+            self.advance_streak(london_date(now_utc_secs));
             self.practice_days.insert(day);
         }
     }
@@ -436,34 +437,7 @@ impl GameState {
         let today = london_date(utc_secs);
         let today_iso = today.to_iso();
 
-        match self
-            .last_practice_day
-            .as_deref()
-            .and_then(LocalDate::from_iso)
-        {
-            None => {
-                self.streak = 1;
-            }
-            Some(prev) => {
-                let diff = today.to_epoch_days() - prev.to_epoch_days();
-                if diff <= 0 {
-                    // Same Europe/London day (or clock skew) — streak stays as is.
-                    if self.streak == 0 {
-                        self.streak = 1;
-                    }
-                } else if diff == 1 {
-                    self.streak += 1;
-                    self.award_streak_save_milestone();
-                } else if diff == 2 && self.streak_freezes > 0 {
-                    // One missed day saved by a streak freeze.
-                    self.streak_freezes -= 1;
-                } else {
-                    self.streak = 1;
-                }
-            }
-        }
-
-        self.last_practice_day = Some(today_iso.clone());
+        self.advance_streak(today);
         self.practice_days.insert(today_iso);
         self.xp += xp_earned;
         self.daily_xp += xp_earned;
@@ -704,5 +678,19 @@ mod tests {
         assert_eq!(s.streak_freezes, 1);
         assert!(!s.claim_streak_save_chest("chest-1"));
         assert_eq!(s.streak_freezes, 1);
+    }
+
+    #[test]
+    fn a_lost_streak_restarts_instead_of_spending_a_save() {
+        let day = 86_400;
+        let start = 1_800_000_000;
+        let mut state = GameState::default();
+        state.record_lesson_completion("1", 10, 100, start);
+        state.streak_freezes = 0;
+        state.enforce_streak_saves(start + 2 * day);
+        assert_eq!(state.streak, 0);
+        state.claim_streak_save_chest("chest");
+        state.record_lesson_completion("2", 10, 100, start + 2 * day);
+        assert_eq!((state.streak, state.streak_freezes), (1, 1));
     }
 }

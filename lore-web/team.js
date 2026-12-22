@@ -30,7 +30,10 @@
     const call=async(action,session,code)=>{
       const r=await fetch(url,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({action,session,code}),signal:AbortSignal.timeout(18000)});
-      if(!r.ok)throw Error(r.status===409?'Another sign-in is in progress. Cancel it or wait ten minutes.':'Could not complete the request. Check the server and try again.');
+      if(!r.ok)throw Error({401:'Your Lore session has ended. Enter your server access key to continue.',
+        403:'This address is not the one your server was set up for. Open Lore at its LORE_ORIGIN address.',
+        409:'Another sign-in is in progress. Cancel it or wait ten minutes.'}[r.status]
+        ||'The server could not complete this (HTTP '+r.status+'). Try again.');
       return r.json();
     };
     function fail(e){
@@ -125,7 +128,19 @@
             actions.replaceChildren();
             try{await call('disconnect');await load();}catch(e){fail(e);}
           }).className='quiet';
-        }else status.textContent+=' · Sign-in setup required on the server';
+        }else if(!state.installed){
+          status.textContent='The official '+(id==='codex'?'Codex':'Antigravity')+' command is not installed on your Lore server. Install it there under the account that runs Lore, then select Refresh.';
+          const guide=add(actions,'a','Install guide ↗');
+          guide.href=id==='codex'?'https://developers.openai.com/codex/cli':'https://antigravity.google/docs/cli/headless/';
+          guide.target='_blank';guide.rel='noopener noreferrer';
+          button(actions,'Refresh',()=>load()).className='quiet';
+        }else if(!state.connected){
+          status.textContent='Signing in from this page is switched off on your Lore server. Run this there once, then select Refresh.';
+          const command='mkdir -p ~/.local/share/lore/accounts && touch ~/.local/share/lore/accounts/enabled';
+          add(actions,'code',command);
+          copy(command,'Copy command');
+          button(actions,'Refresh',()=>load()).className='quiet';
+        }
       }catch(e){fail(e);}
     }
     load();
@@ -137,14 +152,17 @@
     const endpoint=root.dataset.teamUrl;
     const title=add(root,'h2','Teaching team');
     const info=add(root,'p','One lead writes the answer. Optional reviewers suggest improvements before the lead responds.');
-    let data;
+    let data,code=0;
     try{
       const response=await fetch(endpoint,{cache:'no-store'});
+      code=response.status;
       if(!response.ok)throw Error();
       data=await response.json();
       if(!data.settings)throw Error();
     }catch{
-      info.textContent='Team settings unavailable. Check your Lore server connection.';
+      info.textContent=code===401?'Your Lore session has ended. Enter your server access key, then select Retry.'
+        :code?'Your Lore server answered but could not load team settings (HTTP '+code+'). It may need an update.'
+        :'Could not reach your Lore server. Check that this device is on your private network.';
       button(root,'Retry',()=>{root.replaceChildren();mount(root);});
       return;
     }
@@ -193,8 +211,12 @@
     lead.onchange=refresh;
     refresh();
     const manual=add(accounts,'details');
-    add(manual,'summary','Claude · Manual handoff');
-    add(manual,'p','Copy a brief to Claude, then paste its advice below. Lore stores it for the matching subject on this server. Clear the advice and save to remove it. Claude subscriptions support manual handoff only.');
+    add(manual,'summary','Claude · API credits or manual handoff');
+    add(manual,'p','Anthropic does not let other apps sign in with a Claude plan. Max, Ultra and Team plans include monthly API credits instead. Claim them on claude.ai under Settings, Billing, create an API key in the Claude Console, then add it below under Individual providers, Claude.');
+    const credits=add(manual,'a','How plan credits work ↗');
+    credits.href='https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers';
+    credits.target='_blank';credits.rel='noopener noreferrer';
+    add(manual,'p','Without a key, copy a brief to Claude, then paste its advice below. Lore stores it for the matching subject on this server. Clear the advice and save to remove it.');
     const topic=add(manual,'input');
     topic.placeholder='Subject, e.g. Rust';
     topic.setAttribute('aria-label','Review subject');

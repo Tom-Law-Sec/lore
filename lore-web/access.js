@@ -18,9 +18,10 @@
     return u.origin===base&&u.pathname.startsWith('/api/');
   }
   window.fetch=async (input,opts={})=>{
-    if(!token||!protectedUrl(input))return request(input,opts);
+    if(!protectedUrl(input))return request(input,opts);
     const headers=new Headers(opts.headers||input.headers);
-    headers.set('Authorization','Bearer '+token);
+    // No token after an offline start. The 401 below then asks for the key.
+    if(token)headers.set('Authorization','Bearer '+token);
     const r=await request(input,{...opts,headers,redirect:'error',cache:'no-store'});
     if(r.status===401)unlock();
     return r;
@@ -74,15 +75,17 @@
     };
     document.body.append(dialog);dialog.showModal();
   }
-  window.loreBoot=async start=>{
-    if(!base){unlock(start);return;}
-    try{
-      const cached=JSON.parse(sessionStorage.getItem(slot)||'null');
-      if(cached?.host===base)token=cached.token;
-      const r=await request(base+'/api/openapi.json',{headers:token?{Authorization:'Bearer '+token}:{},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(7000)});
-      if(r.status===401||mobile&&!token){unlock(start);return;}
-    }catch{if(mobile&&!token){unlock(start);return;}}
-    start();
+  try{
+    const cached=JSON.parse(sessionStorage.getItem(slot)||'null');
+    if(cached?.host===base)token=cached.token;
+  }catch{}
+  // Ask while the app itself is still downloading, so the two waits overlap.
+  const probe=base?request(base+'/api/openapi.json',{headers:token?{Authorization:'Bearer '+token}:{},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(4000)}).then(r=>r.status,()=>0):0;
+  window.loreBoot=async open=>{
+    const start=()=>{document.getElementById('boot')?.remove();open();};
+    const status=await probe;
+    if(!base||status===401||(mobile&&!token))unlock(start);
+    else start();
   };
   document.addEventListener('click',async e=>{
     if(!e.target.closest('[data-lock-server]'))return;

@@ -15,6 +15,67 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Flaws that let a learner score without knowing the material.
+fn gives_itself_away(e: &Exercise) -> Option<&'static str> {
+    let shows = |stem: &str, answer: &str| {
+        let (stem_words, answer) = (words(stem), words(answer));
+        // A question about printed code has to show the text it prints.
+        !stem.contains(['\n', '(', '{', '='])
+            && answer.iter().map(String::len).sum::<usize>() >= 4
+            && stem_words.windows(answer.len()).any(|w| w == answer)
+    };
+    let leaks = match e {
+        Exercise::MultipleChoice {
+            prompt,
+            options,
+            correct,
+            ..
+        } => {
+            let vague = |c: &Choice| {
+                let t = c.text.to_lowercase();
+                t.contains("of the above") || t.contains("of these options")
+            };
+            if options.iter().any(vague) {
+                return Some(
+                    "uses “all/none of the above”. Write a specific wrong option instead.",
+                );
+            }
+            let answer = &options.get(*correct)?.text;
+            let longest_other = options
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| i != correct)
+                .map(|(_, o)| o.text.chars().count())
+                .max()?;
+            let length = answer.chars().count();
+            if length > 40 && length > longest_other * 2 {
+                return Some(
+                    "has a right answer far longer than the others. Make the options alike in length and detail.",
+                );
+            }
+            shows(&prompt.text, answer)
+                && !options
+                    .iter()
+                    .enumerate()
+                    .any(|(i, o)| i != *correct && shows(&prompt.text, &o.text))
+        }
+        Exercise::FillBlank {
+            prompt,
+            before,
+            after,
+            accept,
+            ..
+        } => accept
+            .iter()
+            .any(|a| shows(&format!("{} {before} {after}", prompt.text), a)),
+        Exercise::TypeAnswer { prompt, accept, .. } => {
+            accept.iter().any(|a| shows(&prompt.text, a))
+        }
+        _ => false,
+    };
+    leaks.then_some("shows its own answer. Reword it so the learner has to recall it.")
+}
+
 // The title, learning objective, evidence, diagrams and feedback are not instruction.
 // Require an answer anchor on the cards and reject new jargon in the question.
 pub fn review(level: &str, l: &Lesson) -> Result<(), String> {
@@ -38,6 +99,11 @@ pub fn review(level: &str, l: &Lesson) -> Result<(), String> {
             {
                 return Err("Explain directly. Remove research commentary, citations and reference numbers from learner text. Use only the private evidence field.".into());
             }
+        }
+    }
+    for (i, e) in l.exercises.iter().enumerate() {
+        if let Some(flaw) = gives_itself_away(e) {
+            return Err(format!("Question {} {flaw}", i + 1));
         }
     }
     if !beginner(level) {
@@ -362,6 +428,50 @@ pub fn rust_start(course: &mut Course, new: bool) {
                 demo_lesson(&course.id, id, d, idx + i)
             })
             .collect();
+    }
+}
+
+#[test]
+fn rejects_questions_that_give_themselves_away() {
+    let ask = |text: &str, options: &[&str], correct| Exercise::MultipleChoice {
+        id: "q".into(),
+        prompt: Prompt {
+            text: text.into(),
+            sub: None,
+            pronunciation: None,
+        },
+        options: options.iter().map(|o| Choice::new(*o)).collect(),
+        correct,
+        explanation: None,
+    };
+    let fair = ask(
+        "What does a router do?",
+        &["Joins networks", "Stores files"],
+        0,
+    );
+    assert_eq!(gives_itself_away(&fair), None);
+    let code = "What does this print?\n\nprintln!(\"Hello there\");";
+    assert_eq!(
+        gives_itself_away(&ask(code, &["Hello there", "Nothing"], 0)),
+        None
+    );
+    for bad in [
+        ask("Which one?", &["Joins networks", "All of the above"], 1),
+        ask(
+            "Which device is the network router?",
+            &["router", "printer"],
+            0,
+        ),
+        ask(
+            "What does it do?",
+            &[
+                "It forwards packets between separate networks using a routing table",
+                "It prints",
+            ],
+            0,
+        ),
+    ] {
+        assert!(gives_itself_away(&bad).is_some(), "{bad:?}");
     }
 }
 

@@ -76,10 +76,25 @@ async fn guard(State(state): State<Arc<Access>>, req: Request, next: Next) -> Re
         }
     }
     let mut response = next.run(req).await;
-    let h = response.headers_mut();
     if api {
-        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
+    response
+}
+
+// Trunk inlines its loader and our scripts, so scripts need 'unsafe-inline'.
+// connect-src keeps an injected script from sending the session elsewhere.
+// frame-src stays open to HTTPS for a learner's own Piped instance.
+const CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; \
+style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; \
+font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src https:; \
+frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'";
+
+async fn security_headers(req: Request, next: Next) -> Response {
+    let mut response = next.run(req).await;
+    let h = response.headers_mut();
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
@@ -91,11 +106,23 @@ async fn guard(State(state): State<Arc<Access>>, req: Request, next: Next) -> Re
     );
     h.insert(
         header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(
-            "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
-        ),
+        HeaderValue::from_static(CSP),
     );
     response
+}
+
+/// Headers and compression for every reply, static files included.
+pub fn harden(app: Router) -> Router {
+    use tower_http::compression::{
+        CompressionLayer,
+        predicate::{DefaultPredicate, NotForContentType, Predicate},
+    };
+    let compressible = DefaultPredicate::new()
+        .and(NotForContentType::const_new("video/"))
+        .and(NotForContentType::const_new("audio/"))
+        .and(NotForContentType::const_new("font/"));
+    app.layer(CompressionLayer::new().compress_when(compressible))
+        .layer(middleware::from_fn(security_headers))
 }
 pub fn protect(app: Router, addr: std::net::SocketAddr) -> Router {
     assert!(

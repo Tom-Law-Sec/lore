@@ -14,11 +14,11 @@ use lore_core::{
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, SqlitePool};
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::routes::AppState;
+use crate::secret_file::{self, Secrets};
 
 pub async fn ensure_table(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     sqlx::query(
@@ -50,27 +50,15 @@ fn secrets_path() -> PathBuf {
     PathBuf::from(home).join(".config/lore/cloud_storage.json")
 }
 
-fn load_secrets() -> HashMap<String, String> {
-    let Ok(raw) = std::fs::read_to_string(secrets_path()) else {
-        return HashMap::new();
-    };
-    serde_json::from_str(&raw).unwrap_or_default()
+fn load_secrets() -> Result<Secrets, StatusCode> {
+    secret_file::load(&secrets_path()).map_err(|e| {
+        eprintln!("cloud storage secrets: {e}");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })
 }
 
-fn save_secrets(map: &HashMap<String, String>) -> Result<(), String> {
-    let path = secrets_path();
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("create config dir: {e}"))?;
-    }
-    let data = serde_json::to_string_pretty(map).map_err(|e| format!("serialize secrets: {e}"))?;
-    std::fs::write(&path, data).map_err(|e| format!("write secrets file: {e}"))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
-            .map_err(|e| format!("chmod 600 secrets file: {e}"))?;
-    }
-    Ok(())
+fn save_secrets(map: &Secrets) -> Result<(), String> {
+    secret_file::save(&secrets_path(), map)
 }
 
 async fn load_settings_from_db(pool: &SqlitePool) -> Result<CloudStorageSettings, sqlx::Error> {
@@ -107,7 +95,7 @@ async fn save_settings_to_db(
     Ok(())
 }
 
-fn enrich(settings: &mut CloudStorageSettings, secrets: &HashMap<String, String>) {
+fn enrich(settings: &mut CloudStorageSettings, secrets: &Secrets) {
     settings.normalize();
     for p in &mut settings.providers {
         if let Some(val) = secrets.get(p.kind.id()).filter(|s| !s.trim().is_empty()) {
@@ -150,7 +138,7 @@ pub async fn get_storage_providers(
     let mut settings = load_settings_from_db(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    enrich(&mut settings, &load_secrets());
+    enrich(&mut settings, &load_secrets()?);
     Ok(Json(settings))
 }
 
@@ -161,7 +149,7 @@ pub async fn put_storage_providers(
     let mut settings = load_settings_from_db(&state.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let mut secrets = load_secrets();
+    let mut secrets = load_secrets()?;
 
     if let Some(piped) = req.piped_instance_url {
         let trimmed = piped.trim();

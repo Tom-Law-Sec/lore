@@ -7,6 +7,7 @@
 
 use leptos::prelude::*;
 use lore_core::{PipTutorReply, PipTutorRequest};
+use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 
 use crate::components::{Icon, Pip, PipState, PipTrigger, VisualDiagramView};
@@ -95,7 +96,7 @@ pub fn PipHelpDrawer(
                     });
                 });
             } else {
-                if input.get_untracked().is_empty() {
+                if input.try_get_untracked().is_some_and(|s| s.is_empty()) {
                     input.set(user_msg.clone());
                 }
                 let err_msg = extract_api_error(status, &body);
@@ -128,6 +129,24 @@ pub fn PipHelpDrawer(
         ),
     ];
 
+    // Move focus into the dialog, and back to the button that opened it.
+    let question = NodeRef::<leptos::html::Input>::new();
+    let opener = StoredValue::new_local(None::<leptos::web_sys::HtmlElement>);
+    Effect::new(move |_| {
+        if open.get() {
+            opener.set_value(document().active_element().and_then(|e| e.dyn_into().ok()));
+            let focus = move || {
+                if let Some(field) = question.try_get_untracked().flatten() {
+                    let _ = field.focus();
+                }
+            };
+            set_timeout(focus, std::time::Duration::ZERO);
+        } else if let Some(button) = opener.try_get_value().flatten() {
+            let _ = button.focus();
+            opener.set_value(None);
+        }
+    });
+
     view! {
         {move || open.get().then(|| view! {
             <div
@@ -137,6 +156,11 @@ pub fn PipHelpDrawer(
                 aria-label="Ask Pip for guided help"
                 data-testid="pip-help-drawer"
                 on:click=move |_| open.set(false)
+                on:keydown=move |ev: leptos::ev::KeyboardEvent| {
+                    if ev.key() == "Escape" {
+                        open.set(false);
+                    }
+                }
             >
                 <div
                     class="pip-drawer-sheet"
@@ -254,6 +278,8 @@ pub fn PipHelpDrawer(
                             type="text"
                             class="ta-input"
                             data-testid="pip-drawer-input"
+                            aria-label="Your question for Pip"
+                            node_ref=question
                             placeholder="Ask Pip anything..."
                             prop:value=move || input.get()
                             on:input=move |ev| input.set(event_target_value(&ev))

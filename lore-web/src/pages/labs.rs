@@ -1,5 +1,5 @@
 //! Interactive Labs screen (`/labs`, Phase 8 + v4 + v5 upgrades):
-//! 1. **Write code** — JS challenge executed directly in-browser (no network);
+//! 1. **Write code** — JS challenge executed in a throwaway browser worker;
 //!    Python/Rust execute via `POST /api/sandbox/run` (rootless `bwrap`).
 //! 2. **Full Interactive Practice Terminal** — command history (↑/↓), Enter
 //!    submit, Clear, Expand/Fullscreen, quick command chips, backed by real
@@ -22,14 +22,19 @@ use crate::components::{Icon, PipCodeInspector};
 use crate::state::{extract_api_error, lore_fetch_json, resolve_api_url, use_course_catalog};
 
 #[wasm_bindgen(inline_js = "
-export function lore_run_js_challenge(code) {
-    try {
-        const fn = new Function(code + '; return add(2, 3);');
-        const out = fn();
-        return out === 5 ? 'PASS: add(2, 3) === 5' : 'FAIL: expected 5, got ' + String(out);
-    } catch (err) {
-        return 'ERROR: ' + String(err);
-    }
+// A worker has no page, storage or session, and an endless loop can be stopped.
+export function lore_run_js_challenge(code, cb) {
+    const url = URL.createObjectURL(new Blob([code, '\\n;postMessage(add(2, 3));'], { type: 'text/javascript' }));
+    const worker = new Worker(url);
+    const done = (text) => {
+        clearTimeout(timer);
+        worker.terminate();
+        URL.revokeObjectURL(url);
+        cb(text);
+    };
+    const timer = setTimeout(() => done('ERROR: Stopped after 2 seconds. Look for an endless loop.'), 2000);
+    worker.onmessage = (e) => done(e.data === 5 ? 'PASS: add(2, 3) === 5' : 'FAIL: expected 5, got ' + String(e.data));
+    worker.onerror = (e) => { e.preventDefault(); done('ERROR: ' + (e.message || 'The code could not run.')); };
 }
 export function lore_read_uploaded_file(inputId, cb) {
     const input = document.getElementById(inputId);
@@ -40,7 +45,7 @@ export function lore_read_uploaded_file(inputId, cb) {
         const buf = new Uint8Array(reader.result || new ArrayBuffer(0));
         const head = Array.from(buf.slice(0, 16));
         const dec = new TextDecoder('utf-8', { fatal: false });
-        const preview = dec.decode(buf.slice(0, 8192));
+        const preview = dec.decode(buf.slice(0, 65536));
         cb(file.name, preview, head);
     };
     reader.readAsArrayBuffer(file);
@@ -64,7 +69,7 @@ export function lore_copy_text(text) {
 }
 ")]
 extern "C" {
-    fn lore_run_js_challenge(code: &str) -> String;
+    fn lore_run_js_challenge(code: &str, cb: &Closure<dyn FnMut(String)>);
     fn lore_read_uploaded_file(input_id: &str, cb: &Closure<dyn FnMut(String, String, Vec<u8>)>);
     fn lore_prefers_reduced_motion() -> bool;
     fn lore_schedule_timeout(ms: u32, cb: &Closure<dyn FnMut()>);
@@ -160,7 +165,7 @@ pub fn LabsPage() -> impl IntoView {
     let term_history = RwSignal::new(Vec::<String>::new());
     let history_idx = RwSignal::new(None::<usize>);
     let term_expanded = RwSignal::new(false);
-    let term_mode = RwSignal::new("Connecting...".to_string());
+    let term_mode = RwSignal::new("Ready".to_string());
     let term_busy = RwSignal::new(false);
 
     // 3. Pip Spyglass Inspector + File Review state
@@ -405,8 +410,9 @@ pub fn LabsPage() -> impl IntoView {
                     class="btn btn-teal"
                     data-testid="lab-run-js"
                     on:click=move |_| {
-                        let out = lore_run_js_challenge(&js_code.get_untracked());
-                        js_result.set(Some(out));
+                        let cb = Closure::once(move |out: String| js_result.set(Some(out)));
+                        lore_run_js_challenge(&js_code.get_untracked(), &cb);
+                        cb.forget();
                     }
                 >
                     "RUN TESTS"
@@ -578,6 +584,7 @@ pub fn LabsPage() -> impl IntoView {
                             autocapitalize="off"
                             spellcheck="false"
                             placeholder="Type command (Enter to run)"
+                            aria-label="Terminal command"
                             prop:value=move || term_input.get()
                             on:input=move |ev| term_input.set(event_target_value(&ev))
                             on:keydown=on_term_keydown
@@ -686,6 +693,7 @@ pub fn LabsPage() -> impl IntoView {
                     type="file"
                     class="lab-file-input"
                     data-testid="lab-file-input"
+                    aria-label="Choose a file to review"
                     accept=".rs,.cpp,.c,.h,.py,.js,.ts,.pcap,.pcapng,.stl,.obj,.step,.kicad_pcb,.gd,.tscn,.cs,.glb,.gltf,.json,.toml,.yaml,.csv,.md,.txt,.pdf,.mid,.musicxml"
                     on:change=on_file_change
                 />
@@ -758,6 +766,7 @@ pub fn LabsPage() -> impl IntoView {
                     type="text"
                     class="ta-input"
                     placeholder="Enter display filter (e.g. tcp.port == 80)"
+                    aria-label="Display filter"
                     data-testid="lab-cyber-input"
                     prop:value=move || lab_input.get()
                     on:input=move |ev| lab_input.set(event_target_value(&ev))

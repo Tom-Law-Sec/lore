@@ -153,7 +153,7 @@ pub fn StorageSettingsPage() -> impl IntoView {
                 </a>
                 <div class="sub-header-copy">
                     <h1 class="screen-title">"Cloud Storage & Video"</h1>
-                    <p class="screen-sub">"Connect Nextcloud, Google Drive, or OneDrive + Piped URL"</p>
+                    <p class="screen-sub">"Lore saves these connections but does not copy files to them yet. The Piped address is used for video."</p>
                 </div>
             </div>
 

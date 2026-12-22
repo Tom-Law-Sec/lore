@@ -30,9 +30,11 @@ use state::{
 #[component]
 fn HomeGate() -> impl IntoView {
     let catalog = use_course_catalog();
+    // Rebuild only on the first course. Each finished unit changes the catalog.
+    let empty = Memo::new(move |_| catalog.with(|c| c.is_empty()));
     view! {
         {move || {
-            if catalog.get().is_empty() {
+            if empty.get() {
                 view! { <NewCoursePage first_launch=true /> }.into_any()
             } else {
                 view! { <AppShell><PathEntry/></AppShell> }.into_any()

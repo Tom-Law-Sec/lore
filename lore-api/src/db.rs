@@ -4,14 +4,18 @@ use lore_core::{
     GameState, KitItem, ReviewLogEntry, SrsCard, generate_flashcards, seed_kit_registry,
 };
 use lore_gen::QuarantineEntry;
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use sqlx::{Row, SqlitePool};
 use std::str::FromStr;
 
 /// Open a SQLite database (file or `sqlite::memory:`), enable WAL mode, and run
 /// idempotent schema migrations.
 pub async fn init_db(database_url: &str) -> Result<SqlitePool, sqlx::Error> {
-    let opts = SqliteConnectOptions::from_str(database_url)?.create_if_missing(true);
+    // WAL with NORMAL stays consistent after a crash and avoids an fsync per write.
+    let opts = SqliteConnectOptions::from_str(database_url)?
+        .create_if_missing(true)
+        .journal_mode(SqliteJournalMode::Wal)
+        .synchronous(SqliteSynchronous::Normal);
     let max_conns = if database_url.contains("memory") {
         1
     } else {
@@ -21,12 +25,6 @@ pub async fn init_db(database_url: &str) -> Result<SqlitePool, sqlx::Error> {
         .max_connections(max_conns)
         .connect_with(opts)
         .await?;
-
-    if !database_url.contains("memory") {
-        sqlx::query("PRAGMA journal_mode = WAL;")
-            .execute(&pool)
-            .await?;
-    }
 
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS learner_progress (
@@ -89,6 +87,13 @@ pub async fn init_db(database_url: &str) -> Result<SqlitePool, sqlx::Error> {
     )
     .execute(&pool)
     .await?;
+
+    for index in [
+        "CREATE INDEX IF NOT EXISTS srs_cards_due ON srs_cards(due_ts)",
+        "CREATE INDEX IF NOT EXISTS download_registry_course ON download_registry(course_id)",
+    ] {
+        sqlx::query(index).execute(&pool).await?;
+    }
 
     crate::jobs::ensure_job_table(&pool).await?;
     crate::jobs::resume_interrupted_jobs(&pool, 0).await?;
@@ -169,7 +174,10 @@ pub async fn load_card(pool: &SqlitePool, card_id: &str) -> Result<Option<SrsCar
     Ok(row.and_then(|r| serde_json::from_str(&r.get::<String, _>("json")).ok()))
 }
 
-pub async fn save_card(pool: &SqlitePool, card: &SrsCard) -> Result<(), sqlx::Error> {
+pub async fn save_card(
+    db: impl sqlx::SqliteExecutor<'_>,
+    card: &SrsCard,
+) -> Result<(), sqlx::Error> {
     let json = serde_json::to_string(card).unwrap_or_default();
     sqlx::query(
         "INSERT INTO srs_cards (card_id, due_ts, json) VALUES (?, ?, ?)
@@ -178,13 +186,13 @@ pub async fn save_card(pool: &SqlitePool, card: &SrsCard) -> Result<(), sqlx::Er
     .bind(&card.card_id)
     .bind(card.due_ts)
     .bind(json)
-    .execute(pool)
+    .execute(db)
     .await?;
     Ok(())
 }
 
 pub async fn append_review_log(
-    pool: &SqlitePool,
+    db: impl sqlx::SqliteExecutor<'_>,
     entry: &ReviewLogEntry,
 ) -> Result<(), sqlx::Error> {
     let json = serde_json::to_string(entry).unwrap_or_default();
@@ -192,7 +200,7 @@ pub async fn append_review_log(
         .bind(&entry.card_id)
         .bind(entry.reviewed_ts)
         .bind(json)
-        .execute(pool)
+        .execute(db)
         .await?;
     Ok(())
 }

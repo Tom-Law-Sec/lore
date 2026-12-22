@@ -35,13 +35,15 @@ Use the trace slider to read coordinates and step through a process with the nav
 
 With the Piped setting empty, Play NewPipe starts the local [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) service through Lore's API. The browser uses [dash.js](https://github.com/Dash-Industry-Forum/dash.js) 5.3.0 to play separate MP4 video and audio tracks together. The BSD-licensed modern UMD build and notices are in lore-web/public/vendor. The YouTube button is independent and follows the current playback time. Position is stored in this browser. A configured Piped instance still takes precedence.
 
-Run the separate GPL-3.0-or-later adapter under an unprivileged user with Java 21 and Python 3. From scripts/newpipe, run the following commands. The installer fetches NewPipeExtractor v0.27.2 and dependencies from JitPack and Maven Central. Keep the lib directory out of version control.
+Run the separate GPL-3.0-or-later adapter under an unprivileged user with Java 21 and Python 3. From scripts/newpipe, run the following commands. The installer fetches NewPipeExtractor v0.27.2 and dependencies from JitPack and Maven Central and stops if a file does not match its recorded checksum. Keep the lib directory out of version control.
 
 ~~~sh
 python3 install.py
 javac -cp 'lib/*' LorePlayer.java
 java -Xmx384m -cp '.:lib/*' LorePlayer
 ~~~
+
+YouTube's terms restrict watching outside its own player and automated access. Running this adapter is your decision and your responsibility. Leave it off and use the YouTube button to stay within them.
 
 Keep this service on 127.0.0.1:18880 alongside lore-api. The adapter streams requested byte ranges from public videos. It keeps short-lived playback URLs in memory and does not store videos. It needs a compatible AVC and AAC track pair. Restricted, live or unavailable videos may fail. Open the separate YouTube link in that case. Use the private reverse proxy for Lore and keep range requests intact.
 

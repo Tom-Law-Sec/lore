@@ -9,12 +9,13 @@ license.workspace = true
 serde.workspace = true
 sha2 = "0.10"
 hex = "0.4"
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# Official FSRS scheduler + optimizer (LORE-BUILD.md §5, desired retention 0.9).
-# Kept native-only because fsrs 7 pulls rayon; wasm32 uses the matching pure-Rust
-# fallback over the exact same serialized SrsCard state.
+# Official FSRS scheduler (LORE-BUILD.md §5, desired retention 0.9) on every target,
+# so the phone and the server agree on when a card is due.
 fsrs = "7.0"
+
+# fsrs pulls getrandom, which needs this to compile for the browser.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
 
 [dev-dependencies]
 # JSON round-trip tests for the exercise payloads (Phase 2 task 1).

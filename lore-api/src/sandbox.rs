@@ -9,12 +9,15 @@
 //!   Host `/home`, `/etc/passwd`, `~/.config/lore` are NEVER exposed.
 //! - Writable tmpfs at `/tmp` (plus isolated lab directory bound at `/workspace` for terminal/analysis)
 //! - Wall-clock timeout clamped to `1..=5s` (kills child on expiry)
-//! - Python `-I` isolated mode + `RLIMIT_AS` (128 MiB) / `RLIMIT_CPU` limits
+//! - `prlimit` caps on processes, file size and core dumps; Python `-I` runs add
+//!   `RLIMIT_AS` (128 MiB) and `RLIMIT_CPU`
+//! - `bwrap` starts with an empty environment: `/proc/1/environ` shows its original one
 //! - Stdout & stderr capped at 16 KiB each (compiler diagnostics capped at 4 KiB)
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
@@ -22,6 +25,7 @@ use tokio::process::Command;
 const MAX_OUTPUT_BYTES: usize = 16 * 1024;
 const MAX_DIAG_BYTES: usize = 4 * 1024;
 const BWRAP_BIN: &str = "/usr/bin/bwrap";
+const PRLIMIT_BIN: &str = "/usr/bin/prlimit";
 const PYTHON_BIN: &str = "/usr/bin/python3";
 const BASH_BIN: &str = "/bin/bash";
 const GPP_BIN: &str = "/usr/bin/g++";
@@ -105,24 +109,39 @@ pub struct WorkspaceResponse {
 
 async fn read_capped<R: tokio::io::AsyncRead + Unpin>(mut reader: R, cap: usize) -> String {
     let mut buf = Vec::with_capacity(1024);
-    let mut chunk = [0u8; 1024];
+    let mut chunk = [0u8; 8192];
     loop {
         match reader.read(&mut chunk).await {
             Ok(0) | Err(_) => break,
+            // Keep draining past the cap. Closing the pipe would kill a program
+            // that is still printing and report a correct one as failed.
             Ok(n) => {
                 let remaining = cap.saturating_sub(buf.len());
                 buf.extend_from_slice(&chunk[..n.min(remaining)]);
-                if buf.len() >= cap {
-                    break;
-                }
             }
         }
     }
     String::from_utf8_lossy(&buf).into_owned()
 }
 
-/// Find the host `node` binary path if installed.
+/// Remember a successful lookup. Asking rustup starts a process on every run.
+/// A miss is retried, so a tool installed later is found without a restart.
+fn cached(slot: &OnceLock<PathBuf>, find: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
+    if let Some(path) = slot.get().filter(|p| p.exists()) {
+        return Some(path.clone());
+    }
+    let found = find()?;
+    let _ = slot.set(found.clone());
+    Some(found)
+}
+
 fn find_node_bin() -> Option<String> {
+    static NODE: OnceLock<PathBuf> = OnceLock::new();
+    cached(&NODE, || locate_node().map(PathBuf::from)).map(|p| p.to_string_lossy().into_owned())
+}
+
+/// Find the host `node` binary path if installed.
+fn locate_node() -> Option<String> {
     let candidates = ["/usr/bin/node", "/usr/local/bin/node"];
     for path in candidates {
         if Path::new(path).exists() {
@@ -151,7 +170,7 @@ fn find_node_bin() -> Option<String> {
 }
 
 /// Find the host `node` parent directory when outside `/usr` or `/bin`.
-fn find_node_bin_dir() -> Option<PathBuf> {
+pub(crate) fn find_node_bin_dir() -> Option<PathBuf> {
     let node_path = find_node_bin()?;
     let parent = Path::new(&node_path).parent()?;
     if parent.starts_with("/usr") || parent.starts_with("/bin") {
@@ -164,6 +183,11 @@ fn find_node_bin_dir() -> Option<PathBuf> {
 /// Resolve the active rustup toolchain sysroot (e.g. `~/.rustup/toolchains/<triple>`)
 /// so `bwrap` can `--ro-bind` it cleanly to `/opt/rust` WITHOUT exposing `/home`.
 fn find_rust_sysroot() -> Option<PathBuf> {
+    static RUST: OnceLock<PathBuf> = OnceLock::new();
+    cached(&RUST, locate_rust_sysroot)
+}
+
+fn locate_rust_sysroot() -> Option<PathBuf> {
     let rustc_candidates = ["rustc"];
     for bin in rustc_candidates {
         if let Ok(out) = std::process::Command::new(bin)
@@ -221,7 +245,8 @@ fn bwrap_base_args(
     node_dir: Option<&Path>,
     workspace_host_dir: Option<&Path>,
 ) {
-    cmd.kill_on_drop(true)
+    cmd.env_clear()
+        .kill_on_drop(true)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -283,6 +308,13 @@ fn bwrap_base_args(
     } else {
         cmd.args(["--chdir", "/tmp"]);
     }
+    cmd.args([
+        "--",
+        PRLIMIT_BIN,
+        "--nproc=128",
+        "--fsize=67108864",
+        "--core=0",
+    ]);
 }
 
 async fn run_bwrap_child(
@@ -290,6 +322,8 @@ async fn run_bwrap_child(
     timeout_secs: u64,
     cap: usize,
 ) -> (bool, Option<i32>, String, String) {
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+    let _slot = SLOTS.acquire().await;
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
@@ -302,8 +336,16 @@ async fn run_bwrap_child(
         }
     };
 
-    let stdout_pipe = child.stdout.take();
-    let stderr_pipe = child.stderr.take();
+    // Read while the program runs. Output larger than the pipe would otherwise
+    // block it until the timeout.
+    let stdout = child
+        .stdout
+        .take()
+        .map(|r| tokio::spawn(read_capped(r, cap)));
+    let stderr = child
+        .stderr
+        .take()
+        .map(|r| tokio::spawn(read_capped(r, cap)));
 
     let wait_res = tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait()).await;
     let (timed_out, exit_code) = match wait_res {
@@ -316,14 +358,13 @@ async fn run_bwrap_child(
         }
     };
 
-    let stdout = match stdout_pipe {
-        Some(r) => read_capped(r, cap).await,
-        None => String::new(),
-    };
-    let stderr = match stderr_pipe {
-        Some(r) => read_capped(r, cap).await,
-        None => String::new(),
-    };
+    let mut output = [String::new(), String::new()];
+    for (text, task) in output.iter_mut().zip([stdout, stderr]) {
+        if let Some(task) = task {
+            *text = task.await.unwrap_or_default();
+        }
+    }
+    let [stdout, stderr] = output;
     (timed_out, exit_code, stdout, stderr)
 }
 
@@ -448,14 +489,10 @@ pub async fn run_sandbox(req: &SandboxRequest) -> SandboxResult {
                     duration_ms: 0,
                 };
             }
-            let script = format!(
-                "import resource\n\
-resource.setrlimit(resource.RLIMIT_AS, (128*1024*1024, 128*1024*1024))\n\
-resource.setrlimit(resource.RLIMIT_CPU, ({timeout_secs}, {timeout_secs}))\n\
-{}\n{}\n",
-                req.code, req.test_code
-            );
-            cmd.args(["--", PYTHON_BIN, "-I", "-c", &script]);
+            let script = format!("{}\n{}\n", req.code, req.test_code);
+            cmd.arg("--as=134217728")
+                .arg(format!("--cpu={timeout_secs}"))
+                .args(["--", PYTHON_BIN, "-I", "-c", &script]);
         }
         SandboxLang::JavaScript => {
             let Some(node_path) = find_node_bin() else {
@@ -518,8 +555,12 @@ pub async fn exec_terminal_command(req: &TerminalExecRequest) -> TerminalExecRes
         "default",
         true,
     );
-    let session_dir = std::env::temp_dir()
-        .join("lore-term-sessions")
+    // Not in /tmp. Another local account could plant a link there first, and the
+    // learner's files would vanish on reboot.
+    let session_dir = std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join(".local/share/lore"))
+        .unwrap_or_else(std::env::temp_dir)
+        .join("terminal")
         .join(&session);
     seed_practice_files(&session_dir, &session, None);
 
@@ -736,10 +777,7 @@ pub async fn analyze_source_code(filename: &str, code: &str) -> Option<CompilerC
         node_dir.as_deref(),
         Some(&temp_dir),
     );
-    cmd.arg("--");
-    for a in &args {
-        cmd.arg(a);
-    }
+    cmd.arg("--").args(&args);
 
     let (timed_out, exit_code, stdout, stderr) = run_bwrap_child(cmd, 5, MAX_DIAG_BYTES).await;
     let _ = std::fs::remove_dir_all(&temp_dir);
@@ -758,9 +796,8 @@ pub async fn analyze_source_code(filename: &str, code: &str) -> Option<CompilerC
             diag.push_str(stdout.trim());
         }
     }
-    if diag.len() > MAX_DIAG_BYTES {
-        diag.truncate(MAX_DIAG_BYTES);
-    }
+    // Compilers quote with multi-byte characters. Cutting inside one panics.
+    diag.truncate(diag.floor_char_boundary(MAX_DIAG_BYTES));
 
     Some(CompilerCheckResult {
         tool,
@@ -889,6 +926,47 @@ mod tests {
         .await;
         assert!(!res.passed, "write to /usr must fail: {res:?}");
         assert!(res.stderr.contains("Read-only") || res.stderr.contains("OSError"));
+    }
+
+    #[tokio::test]
+    async fn large_output_is_capped_without_failing_the_program() {
+        let (mut tx, rx) = tokio::io::duplex(1024);
+        let writer = tokio::spawn(async move {
+            use tokio::io::AsyncWriteExt;
+            tx.write_all(&[b'x'; 200_000]).await
+        });
+        assert_eq!(read_capped(rx, 16).await, "x".repeat(16));
+        assert!(writer.await.unwrap().is_ok(), "the program must not stall");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn sandbox_survives_large_output_and_hides_the_server_environment() {
+        unsafe { std::env::set_var("LORE_SANDBOX_CANARY", "do-not-leak") };
+        let run = run_program("main.py", "print('x' * 300000)").await.unwrap();
+        assert!(run.passed && !run.timed_out, "{}", run.stderr);
+        assert_eq!(run.stdout.len(), MAX_OUTPUT_BYTES);
+        let env = exec_terminal_command(&TerminalExecRequest {
+            command: "cat /proc/*/environ | tr '\\0' '\\n'".into(),
+            session_id: Some("test-env".into()),
+            timeout_secs: Some(3),
+        })
+        .await;
+        assert!(!env.stdout.contains("do-not-leak"), "{}", env.stdout);
+        assert!(env.stdout.contains("HOME=/tmp"), "{env:?}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn python_keeps_future_imports_and_line_numbers() {
+        let res = run_sandbox(&SandboxRequest {
+            language: SandboxLang::Python,
+            code: "from __future__ import annotations\nraise ValueError('here')".into(),
+            test_code: String::new(),
+            timeout_secs: Some(2),
+        })
+        .await;
+        assert!(res.stderr.contains("line 2"), "{}", res.stderr);
     }
 
     #[tokio::test]

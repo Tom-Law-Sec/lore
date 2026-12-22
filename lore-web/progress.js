@@ -45,10 +45,13 @@
     const add=(x,y,z)=>z==null?Math.max(x,y):Math.max(0,y+x-z);
     g.xp=add(l.xp,r.xp,b?.xp);
     g.gems=add(l.gems,r.gems,b?.gems);
-    if((l.last_practice_day||'')>(r.last_practice_day||'') ||
-       (l.last_practice_day===r.last_practice_day && l.streak>r.streak)){
-      for(const k of ['streak','last_practice_day','last_save_used_day','streak_freezes'])g[k]=l[k];
-    }
+    const mine=(l.last_practice_day||'')>(r.last_practice_day||'') ||
+       (l.last_practice_day===r.last_practice_day && l.streak>r.streak);
+    const [kept,other]=mine?[l,r]:[r,l];
+    for(const k of ['streak','last_practice_day','last_save_used_day'])g[k]=kept[k];
+    // Each chest holds one save. Add those only the other device has opened.
+    g.streak_freezes=Math.min(5,kept.streak_freezes+
+      other.claimed_chests.filter(c=>!kept.claimed_chests.includes(c)).length);
     for(const k of ['energy','energy_enabled','daily_goal_xp']){
       if(b?l[k]!==b[k]:!r.active_day)g[k]=l[k];
     }
@@ -71,6 +74,11 @@
     for(const id of base?.watched||[])if(!local.watched.includes(id))watched.delete(id);
     for(const id of local.watched)if(!base?.watched.includes(id))watched.add(id);
     const deck=byId(remote.deck);
+    // Deleting a course removes its cards here. Keep one that changed elsewhere since.
+    const held=byId(local.deck);
+    for(const card of base?.deck||[]){
+      if(!held.has(card.card_id)&&same(deck.get(card.card_id),card))deck.delete(card.card_id);
+    }
     for(const card of local.deck){
       const other=deck.get(card.card_id);
       if(!other || (card.last_review_ts||0)>(other.last_review_ts||0) ||
@@ -91,12 +99,14 @@
     const active=(changed && local.active) || remote.active || local.active;
     return {game:g,deck:[...deck.values()],watched:[...watched].sort(),checkpoints,clips,active};
   }
+  let clipSync;
   window.loreClipPosition=(key,position)=>{
     try{
       const positions=get(keys.clips,{});
       positions[key]=[position,Date.now()];
       put(keys.clips,positions);
-      window.loreProgressChanged?.(keys.clips);
+      // Saved here every second. One upload per 15 seconds is enough while it plays.
+      clipSync??=setTimeout(()=>{clipSync=null;window.loreProgressChanged?.(keys.clips);},15000);
     }catch{}
   };
   window.loreConnectProgress=(url,apply)=>{
@@ -178,7 +188,7 @@
     addEventListener('focus',()=>schedule(0));
     document.addEventListener('visibilitychange',()=>schedule(0));
     addEventListener('storage',e=>{if(e.key===cache)apply(JSON.stringify(snapshot()));});
-    setInterval(()=>{if(!document.hidden&&!busy)schedule(0);},12000);
+    setInterval(()=>{if(!document.hidden&&!busy)schedule(0);},60000);
     new MutationObserver(()=>status(message)).observe(document.body,{childList:true,subtree:true});
     schedule(0);
   };

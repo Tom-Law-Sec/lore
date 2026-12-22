@@ -64,4 +64,13 @@ test.describe('PWA installability', () => {
       { timeout: 20_000 },
     );
   });
+
+  test('one online visit is enough to open the app offline', async ({ page, context }) => {
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await context.setOffline(true);
+    // A route that was never opened, so only the precached shell can answer.
+    await page.goto('/study');
+    await expect(page.getByTestId('study-page')).toBeVisible({ timeout: 30_000 });
+    await context.setOffline(false);
+  });
 });

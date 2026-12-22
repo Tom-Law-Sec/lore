@@ -19,7 +19,9 @@ pub async fn speech(
     }
     if req.text.trim().is_empty()
         || req.text.chars().count() > 500
-        || req.lang.len() != 2
+        // Two letters, plus "yue" for Cantonese.
+        || !(2..=3).contains(&req.lang.len())
+        || !req.lang.bytes().all(|b| b.is_ascii_lowercase())
         || req
             .audio
             .as_ref()

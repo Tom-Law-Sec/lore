@@ -653,14 +653,14 @@
 
 .btn-correct {
   background: var(--correct);
-  color: var(--ink);
+  color: #2b2d42; /* fixed: --ink turns light in dark mode */
   border-color: var(--correct);
   border-bottom-color: #2e9b47;
 }
 
 .btn-wrong {
   background: var(--wrong);
-  color: #ffffff;
+  color: #2b2d42;
   border-color: var(--wrong);
   border-bottom-color: #c93338;
 }
@@ -1058,7 +1058,7 @@
   border: var(--border-w) solid var(--amber);
 }
 
-/* ---------------------------------------------------------------- v8 Duolingo-style celebration */
+/* ---------------------------------------------------------------- v8 celebration */
 .complete-sunburst {
   position: absolute;
   width: 240px;

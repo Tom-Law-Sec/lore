@@ -30,7 +30,9 @@ use serde_json::json;
 use sqlx::{Row, SqlitePool};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::ai_providers::{call_provider_chat_opts, extract_json_object, load_active_provider};
+use crate::ai_providers::{
+    call_provider_json, extract_json_object, is_transient, load_active_provider,
+};
 use crate::routes::AppState;
 
 /// Per-call LLM timeout. Local models are slow, so keep this >= 180s.
@@ -99,6 +101,17 @@ pub async fn ensure_tables(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     .execute(pool)
     .await?;
     sqlx::query("CREATE TABLE IF NOT EXISTS course_reading(course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, unit_id TEXT NOT NULL, title TEXT NOT NULL, material TEXT NOT NULL, PRIMARY KEY(course_id,unit_id))").execute(pool).await?;
+    // Research has no saved outline to resume from. Without this the build screen
+    // would wait forever on a job that no longer runs.
+    sqlx::query(
+        "UPDATE course_jobs SET stage='error', status='error', updated_at=?,
+            detail='The server restarted during research',
+            error='The server restarted before the outline was saved. Start the course again.'
+         WHERE status='running' AND course_id NOT IN (SELECT id FROM courses)",
+    )
+    .bind(now_unix_secs())
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -322,6 +335,14 @@ pub(crate) fn extract_youtube_id(url: &str) -> Option<String> {
     }
 }
 
+/// Encode the title as one path segment. Unescaped, "C#" asks for the letter C.
+fn wiki_url(base: &str, topic: &str) -> Option<reqwest::Url> {
+    let title = topic.trim().replace(' ', "_");
+    let mut url = reqwest::Url::parse(base).ok()?;
+    url.path_segments_mut().ok()?.push(&title);
+    (!title.is_empty()).then_some(url)
+}
+
 /// Fetch real factual snippets from SearXNG + Wikipedia and real YouTube/NewPipe videos from SearXNG.
 async fn search_sources_and_videos(
     course_id: &str,
@@ -367,14 +388,9 @@ async fn search_sources_and_videos(
     }
 
     // 2. Wikipedia summary API (graceful fallback if blocked/missing)
-    let wiki_slug = topic.trim().replace(' ', "_");
-    if !wiki_slug.is_empty()
-        && let Ok(resp) = client
-            .get(format!(
-                "https://en.wikipedia.org/api/rest_v1/page/summary/{wiki_slug}"
-            ))
-            .send()
-            .await
+    let page = wiki_url("https://en.wikipedia.org/api/rest_v1/page/summary", topic);
+    if let Some(page) = page
+        && let Ok(resp) = client.get(page).send().await
         && resp.status().is_success()
         && let Ok(val) = resp.json::<serde_json::Value>().await
         && let Some(extract) = val["extract"].as_str().filter(|s| !s.trim().is_empty())
@@ -382,8 +398,11 @@ async fn search_sources_and_videos(
         facts.insert(
             0,
             format!(
-                "Wikipedia: {} (https://en.wikipedia.org/wiki/{wiki_slug})",
-                extract.chars().take(640).collect::<String>()
+                "Wikipedia: {} ({})",
+                extract.chars().take(640).collect::<String>(),
+                wiki_url("https://en.wikipedia.org/wiki", topic)
+                    .map(String::from)
+                    .unwrap_or_default()
             ),
         );
     }
@@ -768,6 +787,13 @@ async fn save_course_row(pool: &SqlitePool, course: &Course, error: Option<&str>
     .await;
 }
 
+fn has_repeats<'a>(items: impl Iterator<Item = &'a str>) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    items
+        .into_iter()
+        .any(|s| !seen.insert(s.trim().to_string()))
+}
+
 fn sanitize_exercise(dto: GenExerciseDto, ex_id: String) -> Option<Exercise> {
     let prompt = Prompt {
         text: dto.prompt.trim().to_string(),
@@ -782,7 +808,7 @@ fn sanitize_exercise(dto: GenExerciseDto, ex_id: String) -> Option<Exercise> {
     match dto.kind.trim().to_lowercase().replace('_', "-").as_str() {
         "multiple-choice" | "mcq" | "mc" => {
             let original_count = dto.options.len();
-            let options: Vec<Choice> = dto
+            let mut options: Vec<Choice> = dto
                 .options
                 .into_iter()
                 .filter(|c| !c.text.trim().is_empty())
@@ -798,6 +824,14 @@ fn sanitize_exercise(dto: GenExerciseDto, ex_id: String) -> Option<Exercise> {
             if correct >= options.len() || options.len() != original_count {
                 return None;
             }
+            // Two identical options would mark one right and its twin wrong.
+            if has_repeats(options.iter().map(|o| o.text.as_str())) {
+                return None;
+            }
+            // Models favour the first slot. A stable turn keeps saved progress valid.
+            let turn = ex_id.bytes().map(usize::from).sum::<usize>() % options.len();
+            let correct = (correct + options.len() - turn) % options.len();
+            options.rotate_left(turn);
             Some(Exercise::MultipleChoice {
                 id: ex_id,
                 prompt,
@@ -849,6 +883,9 @@ fn sanitize_exercise(dto: GenExerciseDto, ex_id: String) -> Option<Exercise> {
             }
             let left: Vec<String> = dto.left.into_iter().take(n).collect();
             let right: Vec<String> = dto.right.into_iter().take(n).collect();
+            if has_repeats(left.iter().map(String::as_str)) {
+                return None;
+            }
             let pairs: Vec<(usize, usize)> = (0..n).map(|i| (i, i)).collect();
             Some(Exercise::MatchPairs {
                 id: ex_id,
@@ -863,12 +900,11 @@ fn sanitize_exercise(dto: GenExerciseDto, ex_id: String) -> Option<Exercise> {
             if dto.tiles.len() < 2 {
                 return None;
             }
-            let expected: Vec<usize> =
-                if dto.expected.is_empty() || dto.expected.iter().any(|&i| i >= dto.tiles.len()) {
-                    (0..dto.tiles.len()).collect()
-                } else {
-                    dto.expected
-                };
+            // Never guess the order. An invented key marks correct answers wrong.
+            let expected = dto.expected;
+            if expected.is_empty() || expected.iter().any(|&i| i >= dto.tiles.len()) {
+                return None;
+            }
             Some(Exercise::TapToBuild {
                 id: ex_id,
                 prompt,
@@ -881,13 +917,19 @@ fn sanitize_exercise(dto: GenExerciseDto, ex_id: String) -> Option<Exercise> {
     }
 }
 
-/// True when `text` mentions the Lore app or the Pip tutor (whole-word match, so
-/// legitimate topic words like "lore" of Norse myths or "pipework" still pass).
+/// True when `text` mentions the Lore app or the Pip tutor. Both are also ordinary
+/// words: a Python lesson needs `pip install` and a folklore lesson needs "lore".
+/// Only the capitalised names count, and not where the text is about packages.
 fn mentions_app_or_pip(text: &str) -> bool {
     let lower = text.to_lowercase();
-    ["lore", "pip"]
+    let packages = ["python", "package", "install"]
         .iter()
-        .any(|w| lower.split(|c: char| !c.is_alphanumeric()).any(|t| t == *w))
+        .any(|w| lower.contains(w));
+    text.split(|c: char| !c.is_alphanumeric())
+        .any(|t| t == "Lore" || (t == "Pip" && !packages))
+        || ["lore app", "pip the tutor", "ask pip", "tutor pip"]
+            .iter()
+            .any(|w| lower.contains(w))
 }
 
 /// Collect every user-visible string of a generated lesson (teach cards, quiz
@@ -1250,11 +1292,8 @@ and nothing may mention the Lore app or Pip.",
         } else {
             system.as_str()
         };
-        let result = call_provider_chat_opts(
-            cfg.kind,
-            &cfg.base_url,
-            &cfg.endpoint_path,
-            &cfg.model,
+        let result = call_provider_json(
+            cfg,
             api_key,
             lesson_rules,
             vec![("user", user_msg)],
@@ -1267,11 +1306,17 @@ and nothing may mention the Lore app or Pip.",
             Err(e)
                 if attempt < 2
                     && cfg.kind == lore_core::AiProviderKind::LocalLlama
-                    && !e.contains("401")
-                    && !e.contains("403") =>
+                    && !e.contains("HTTP 401")
+                    && !e.contains("HTTP 403") =>
             {
                 last_err = "temporary inference failure".into();
-                tokio::time::sleep(std::time::Duration::from_secs(2 << attempt)).await;
+                tokio::time::sleep(Duration::from_secs(2 << attempt)).await;
+                continue;
+            }
+            // One rate limit in a forty-lesson build should not fail the unit.
+            Err(e) if attempt < 2 && is_transient(&e) => {
+                last_err = "temporary provider failure".into();
+                tokio::time::sleep(Duration::from_secs(20 << attempt)).await;
                 continue;
             }
             Err(e) => return Err(e),
@@ -1911,11 +1956,8 @@ Return ONLY ONE valid JSON object:\n\
     )
     .await;
     let syl_prompt = format!("{syl_prompt}{advice}");
-    let syl_raw = match call_provider_chat_opts(
-        cfg.kind,
-        &cfg.base_url,
-        &cfg.endpoint_path,
-        &cfg.model,
+    let syl_raw = match call_provider_json(
+        &cfg,
         api_key.as_deref(),
         &format!(
             "{}\n{}",
@@ -2529,20 +2571,15 @@ pub async fn post_revise_course(
         ));
     }
 
-    // Units that are already complete (Ready) are never touched; everything from
-    // `from_unit` onwards is rewritten.
-    let start_idx = req
-        .from_unit
-        .filter(|n| *n >= 1)
-        .map(|n| n - 1)
-        .unwrap_or_else(|| {
-            course
-                .units
-                .iter()
-                .position(|u| u.status != UnitStatus::Ready)
-                .unwrap_or(course.units.len())
-        });
-    if start_idx >= course.units.len() {
+    // By default finished units are never touched, including any that sit after a
+    // failed one. An explicit `from_unit` rewrites everything from there.
+    let targets: Vec<usize> = match req.from_unit.filter(|n| *n >= 1) {
+        Some(n) => (n - 1..course.units.len()).collect(),
+        None => (0..course.units.len())
+            .filter(|&i| course.units[i].status != UnitStatus::Ready)
+            .collect(),
+    };
+    if targets.is_empty() {
         return Err((
             StatusCode::BAD_REQUEST,
             Json(json!({ "error": "All units are already complete — nothing to revise." })),
@@ -2568,12 +2605,14 @@ pub async fn post_revise_course(
     let existing_titles: Vec<String> = course
         .units
         .iter()
-        .take(start_idx)
-        .map(|u| u.title.clone())
+        .enumerate()
+        .filter(|(i, _)| !targets.contains(i))
+        .map(|(_, u)| u.title.clone())
         .collect();
-    let remaining: Vec<(String, Vec<String>)> = course.units[start_idx..]
+    let remaining: Vec<(String, Vec<String>)> = targets
         .iter()
-        .map(|u| {
+        .map(|&i| {
+            let u = &course.units[i];
             (
                 u.title.clone(),
                 u.lessons.iter().map(|l| l.title.clone()).collect(),
@@ -2592,7 +2631,7 @@ pub async fn post_revise_course(
 Topic: {topic}\n\
 Learner Level: {level}\n\n\
 Learner instruction: {}\n\n\
-The first {} unit(s) are already complete and MUST NOT change: {:?}\n\
+These {} unit(s) are already complete and MUST NOT change: {:?}\n\
 Rewrite ONLY the remaining not-yet-completed units below, following the learner's \
 instruction while still covering the whole topic in logical order:\n{:?}\n\n\
 Return ONLY ONE valid JSON object with the revised units (same number of units, same \
@@ -2602,14 +2641,14 @@ order, 3-6 lessons each):\n\
     {{\"title\":\"Unit title\",\"subtitle\":\"short subtitle\",\"summary\":\"what you will learn and practise\",\"lessons\":[{{\"title\":\"Lesson title\",\"objective\":\"specific outcome plus one teaching example\"}}]}}\n\
   ]\n\
 }}",
-        req.instruction, start_idx, existing_titles, remaining,
+        req.instruction,
+        existing_titles.len(),
+        existing_titles,
+        remaining,
     );
 
-    let raw = call_provider_chat_opts(
-        cfg.kind,
-        &cfg.base_url,
-        &cfg.endpoint_path,
-        &cfg.model,
+    let raw = call_provider_json(
+        &cfg,
         api_key.as_deref(),
         &system,
         vec![("user", prompt)],
@@ -2649,9 +2688,7 @@ order, 3-6 lessons each):\n\
     }
 
     // Replace the not-yet-completed unit stubs with the revised outline.
-    let n = revised.units.len().min(course.units.len() - start_idx);
-    for (i, u) in revised.units.into_iter().take(n).enumerate() {
-        let idx = start_idx + i;
+    for (u, &idx) in revised.units.into_iter().zip(&targets) {
         let lessons: Vec<Lesson> = u
             .lessons
             .into_iter()
@@ -2714,6 +2751,67 @@ mod tests {
         let mut buf = String::new();
         stream.read_to_string(&mut buf).await.unwrap();
         buf
+    }
+
+    #[test]
+    fn lookups_encode_titles_and_lessons_may_use_the_words_pip_and_lore() {
+        let page = wiki_url("https://en.wikipedia.org/wiki", "C# in depth/basics").unwrap();
+        assert_eq!(
+            page.as_str(),
+            "https://en.wikipedia.org/wiki/C%23_in_depth%2Fbasics"
+        );
+        for fine in [
+            "Run pip install requests",
+            "Pip installs a Python package",
+            "Norse lore explains thunder",
+        ] {
+            assert!(!mentions_app_or_pip(fine), "{fine}");
+        }
+        for bad in ["Which Lore feature shows progress?", "Ask Pip for a hint"] {
+            assert!(mentions_app_or_pip(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn answers_leave_the_first_slot_and_ambiguous_items_are_dropped() {
+        let item = |v| serde_json::from_value::<GenExerciseDto>(v).unwrap();
+        let mut slots = std::collections::HashSet::new();
+        for i in 0..4 {
+            let dto = item(json!({"type":"mcq","prompt":"?","correct":0,
+                "options":[{"text":"yes"},{"text":"b"},{"text":"c"},{"text":"d"}]}));
+            let Some(Exercise::MultipleChoice {
+                options, correct, ..
+            }) = sanitize_exercise(dto, format!("c-1.1-ex-{i}"))
+            else {
+                panic!()
+            };
+            assert_eq!(options[correct].text, "yes");
+            slots.insert(correct);
+        }
+        assert_eq!(slots.len(), 4);
+        for bad in [
+            json!({"type":"mcq","prompt":"?","correct":0,"options":[{"text":"a"},{"text":"a"}]}),
+            json!({"type":"build","prompt":"?","tiles":["b","a"]}),
+        ] {
+            assert!(sanitize_exercise(item(bad), "x".into()).is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn interrupted_research_is_reported_after_a_restart() {
+        let pool = db::init_db("sqlite::memory:").await.unwrap();
+        sqlx::query(
+            "INSERT INTO course_jobs VALUES ('j','gone','researching','',15,'running',NULL,0,0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        ensure_tables(&pool).await.unwrap();
+        let status: String = sqlx::query_scalar("SELECT status FROM course_jobs WHERE id='j'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(status, "error");
     }
 
     #[test]

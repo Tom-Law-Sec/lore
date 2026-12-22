@@ -38,7 +38,7 @@ fn command(id: &str, dir: &Dir) -> Option<Command> {
     c.env_clear()
         .env("HOME", dir)
         .env("LANG", "C.UTF-8")
-        .env("PATH", "/usr/local/bin:/usr/bin:/bin")
+        .env("PATH", crate::team::cli_path())
         .current_dir(std::env::temp_dir())
         .kill_on_drop(true)
         .stdin(Stdio::null())
@@ -106,9 +106,10 @@ pub async fn handle(
         return Err(Error::FORBIDDEN);
     }
     let dir = home(&id);
-    let enabled = store().join("enabled").is_file() && binary(&id).is_some();
+    let installed = binary(&id).is_some();
+    let enabled = store().join("enabled").is_file() && installed;
     let value = if a.action == "status" {
-        json!({"connected":connected(&id,&dir).await,"dedicated":dir!=base(),"enabled":enabled})
+        json!({"connected":connected(&id,&dir).await,"dedicated":dir!=base(),"enabled":enabled,"installed":installed})
     } else {
         if !enabled {
             return Err(Error::FORBIDDEN);
@@ -281,6 +282,7 @@ async fn worker(id: String, key: String, rx: mpsc::Receiver<String>) {
         std::process::id(),
         COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {

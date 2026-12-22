@@ -192,11 +192,14 @@ pub fn NewCoursePage(#[prop(default = false)] first_launch: bool) -> impl IntoVi
         )
     });
 
+    let refine_turn = StoredValue::new(0u32);
     let call_real_refine = move || {
         let raw_topic = topic.get_untracked().trim().to_string();
         if raw_topic.is_empty() {
             return;
         }
+        let turn = refine_turn.get_value().wrapping_add(1);
+        refine_turn.set_value(turn);
         refine_loading.set(true);
         refine_error.set(None);
         pip_state.set(PipState::Thinking);
@@ -211,6 +214,10 @@ pub fn NewCoursePage(#[prop(default = false)] first_launch: bool) -> impl IntoVi
 
         let url = resolve_api_url("/api/ai/refine");
         let cb = Closure::once(move |ok: bool, status: u16, body: String| {
+            // A slow reply about an earlier topic must not replace the current one.
+            if refine_turn.try_get_value() != Some(turn) {
+                return;
+            }
             refine_loading.set(false);
             if ok && let Ok(plan) = serde_json::from_str::<GoalRefinement>(&body) {
                 refined.set(Some(plan));
@@ -307,12 +314,63 @@ pub fn NewCoursePage(#[prop(default = false)] first_launch: bool) -> impl IntoVi
                 built_course: RwSignal<Option<Course>>,
                 pip_state: RwSignal<PipState>,
                 pip_trigger: RwSignal<Option<PipTrigger>>,
-                _catalog: RwSignal<crate::state::CourseCatalog>,
+                catalog: RwSignal<crate::state::CourseCatalog>,
                 srs_deck: RwSignal<Vec<lore_core::SrsCard>>,
+                failures: u32,
             ) {
                 let job_url_for_cb = job_url.clone();
                 let cb = Closure::once(move |ok: bool, status: u16, body: String| {
-                    if poll_token.get_value() != gen_id {
+                    let watching = poll_token.try_get_value();
+                    if watching.is_some_and(|current| current != gen_id) {
+                        return;
+                    }
+                    let course_id_next = course_id.clone();
+                    let again = move |failures: u32| {
+                        let tcb = Closure::once(move || {
+                            schedule_poll(
+                                gen_id,
+                                poll_token,
+                                job_url_for_cb,
+                                course_id_next,
+                                build_stage,
+                                build_detail,
+                                build_pct,
+                                build_status,
+                                build_error,
+                                built_course,
+                                pip_state,
+                                pip_trigger,
+                                catalog,
+                                srs_deck,
+                                failures,
+                            );
+                        });
+                        lore_onboard_timeout(if failures > 0 { 5000 } else { 1500 }, &tcb);
+                        tcb.forget();
+                    };
+                    // The learner left this screen. Keep watching so the finished
+                    // course still appears on their path.
+                    if watching.is_none() {
+                        let job = serde_json::from_str::<CourseJobDto>(&body).ok();
+                        match job.filter(|_| ok) {
+                            Some(job) if job.status == "unit1_ready" || job.status == "ready" => {
+                                if let Some(c) = job.course {
+                                    seed_deck_for_course(&srs_deck, &c);
+                                    catalog.update(|cat| cat.upsert_preserve_active(c));
+                                }
+                            }
+                            Some(job) if job.status == "error" => {}
+                            Some(_) => again(0),
+                            None if failures < 60 => again(failures + 1),
+                            None => {}
+                        }
+                        return;
+                    }
+                    // A sleeping phone or a restarting server is not a failed build.
+                    // Reporting one here led people to start a second paid build.
+                    if !ok && (status == 0 || status >= 500) && failures < 60 {
+                        build_detail.set("Connection lost. Checking again…".into());
+                        again(failures + 1);
                         return;
                     }
                     if !ok {
@@ -357,29 +415,8 @@ pub fn NewCoursePage(#[prop(default = false)] first_launch: bool) -> impl IntoVi
                         return;
                     }
 
-                    // Keep polling every 1500ms while Unit 1 builds.
-                    let j_next = job_url_for_cb.clone();
-                    let c_next = course_id.clone();
-                    let tcb = Closure::once(move || {
-                        schedule_poll(
-                            gen_id,
-                            poll_token,
-                            j_next,
-                            c_next,
-                            build_stage,
-                            build_detail,
-                            build_pct,
-                            build_status,
-                            build_error,
-                            built_course,
-                            pip_state,
-                            pip_trigger,
-                            _catalog,
-                            srs_deck,
-                        );
-                    });
-                    lore_onboard_timeout(1500, &tcb);
-                    tcb.forget();
+                    // Keep polling while Unit 1 builds.
+                    again(0);
                 });
                 lore_fetch_json(&job_url, "GET", "", 15_000, &cb);
                 cb.forget();
@@ -400,6 +437,7 @@ pub fn NewCoursePage(#[prop(default = false)] first_launch: bool) -> impl IntoVi
                 pip_trigger,
                 catalog,
                 srs_deck,
+                0,
             );
         });
         lore_fetch_json(&gen_url, "POST", &payload, 20_000, &start_cb);
@@ -807,6 +845,7 @@ pub fn NewCoursePage(#[prop(default = false)] first_launch: bool) -> impl IntoVi
                                                 view! {
                                                     <button
                                                         type="button"
+                                                        aria-pressed=move || selected().to_string()
                                                         class=move || {
                                                             if selected() {
                                                                 "onboard-choice onboard-choice-active"
@@ -1131,6 +1170,7 @@ pub fn NewCoursePage(#[prop(default = false)] first_launch: bool) -> impl IntoVi
                                                 view! {
                                                     <button
                                                         type="button"
+                                                        aria-pressed=move || selected().to_string()
                                                         class=move || {
                                                             if selected() {
                                                                 "onboard-choice onboard-choice-active"
@@ -1161,6 +1201,7 @@ pub fn NewCoursePage(#[prop(default = false)] first_launch: bool) -> impl IntoVi
                                                     <button
                                                         type="button"
                                                         data-testid=format!("placement-option-{idx}")
+                                                        aria-pressed=move || selected().to_string()
                                                         class=move || {
                                                             if selected() {
                                                                 "onboard-choice onboard-diag-opt onboard-choice-active"
@@ -1527,7 +1568,7 @@ pub fn YourKitPage() -> impl IntoView {
 
                 <div class="kit-safety">
                     <span class="kit-safety-icon"><Icon icon=icondata::LuShield /></span>
-                    <p>"Links come only from the vetted download_registry. Free tools are checksum-verified; paid items are plain links with zero affiliate tags."</p>
+                    <p>"These links go to each vendor's own site. Lore does not check the files you download. Paid items have no affiliate tags."</p>
                 </div>
             </main>
 

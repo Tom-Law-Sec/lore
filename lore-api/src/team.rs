@@ -81,8 +81,18 @@ pub(crate) fn binary(id: &str) -> Option<PathBuf> {
         PathBuf::from("/usr/bin"),
     ]
     .into_iter()
+    // npm installs beside Node, which nvm keeps in a folder of its own.
+    .chain(crate::sandbox::find_node_bin_dir())
     .map(|dir| dir.join(id))
     .find(|p| p.is_file())
+}
+/// The npm build of a CLI starts with `env node`, so Node has to be reachable.
+pub(crate) fn cli_path() -> String {
+    let system = "/usr/local/bin:/usr/bin:/bin";
+    match crate::sandbox::find_node_bin_dir() {
+        Some(node) => format!("{system}:{}", node.display()),
+        None => system.into(),
+    }
 }
 pub fn cli_config(id: &str) -> Config {
     let mut c = Config::default_for(if id == "codex" {
@@ -120,7 +130,7 @@ pub async fn cli(id: &str, prompt: &str, secs: u64) -> Result<String, String> {
     cmd.current_dir(&scratch.0)
         .env_clear()
         .env("HOME", crate::accounts::home(id))
-        .env("PATH", "/usr/local/bin:/usr/bin:/bin")
+        .env("PATH", cli_path())
         .env("LANG", "C.UTF-8")
         .kill_on_drop(true)
         .stdin(Stdio::piped())

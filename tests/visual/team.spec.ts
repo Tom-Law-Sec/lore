@@ -73,3 +73,26 @@ test('subscription prompts use provider pages and keep one-time codes out of sto
   await expect(team.getByLabel('Lead teacher')).toHaveValue('agy');
   expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toMatch(/mocktest|ABCD-12345/);
 });
+
+test('an ended session asks for the key and each sign-in problem names its fix',async({page})=>{
+  await mockLoreApi(page);
+  let unlocked=false;
+  await page.route('**/api/ai/team',r=>unlocked
+    ?r.fulfill({json:{settings:{lead:'',reviewers:[],scopes:[]},codex:true,agy:false}})
+    :r.fulfill({status:401}));
+  await page.route('**/api/ai/accounts/*',r=>r.fulfill({json:{connected:false,dedicated:false,enabled:false,
+    installed:r.request().url().endsWith('codex')}}));
+  await page.route('**/api/session',r=>{unlocked=true;return r.fulfill({json:{session:'a'.repeat(64)}});});
+  await page.goto('/settings/ai');
+  const team=page.getByTestId('teaching-team');
+  await expect(team).toContainText('Your Lore session has ended',{timeout:30_000});
+  const prompt=page.locator('dialog.pair-server');
+  await expect(prompt).toBeVisible();
+  await prompt.getByLabel('Server access key').fill('b'.repeat(64));
+  await prompt.getByRole('button',{name:'Connect'}).click();
+  await expect(team).toContainText('switched off on your Lore server',{timeout:30_000});
+  await expect(team).toContainText('accounts/enabled');
+  await expect(team).toContainText('Antigravity command is not installed');
+  await team.getByText('Claude · API credits or manual handoff').click();
+  await expect(team.getByText('How plan credits work')).toHaveAttribute('href',/platform\.claude\.com/);
+});

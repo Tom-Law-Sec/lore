@@ -1,4 +1,4 @@
-//! Brilliant-style dynamic animated interactive visual diagram component (`lore-web`).
+//! Dynamic animated interactive visual diagram component (`lore-web`).
 //!
 //! Renders typed specs emitted either locally or dynamically by any AI provider:
 //! - `FunctionGraph`: evaluates `graph_spec.curve` (`Quadratic`, `Sine`, `Linear`,

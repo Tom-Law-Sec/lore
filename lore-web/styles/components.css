@@ -57,7 +57,7 @@
 
 .btn-teal {
   background: var(--teal);
-  color: #ffffff;
+  color: #2b2d42; /* white on this teal is 2.5:1, below WCAG AA */
   border-color: var(--teal);
   border-bottom-color: var(--teal-shadow);
 }

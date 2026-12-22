@@ -21,7 +21,9 @@ android {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "org.lorelearn.app"
         minSdk = 24
-        targetSdk = 37
+        // 37 blocks servers on the local network until the app asks for
+        // ACCESS_LOCAL_NETWORK at run time. Add that request before raising this.
+        targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }

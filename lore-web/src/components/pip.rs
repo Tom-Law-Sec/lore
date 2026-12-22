@@ -388,7 +388,7 @@ pub fn Pip(state: ReadSignal<PipState>, trigger: RwSignal<Option<PipTrigger>>) -
             let ms = t.duration_ms();
             set_timeout(
                 move || {
-                    if trigger.get_untracked() == Some(t) {
+                    if trigger.try_get_untracked().flatten() == Some(t) {
                         trigger.set(None);
                     }
                 },

@@ -21,6 +21,7 @@ mod pedagogy;
 mod progress;
 mod routes;
 mod sandbox;
+mod secret_file;
 mod speech;
 mod teaching;
 mod team;
@@ -65,6 +66,64 @@ pub fn web_dist_dir() -> Option<PathBuf> {
     default.is_dir().then_some(default)
 }
 
+/// Static files. Trunk hashes the bundle names, so those never change under one URL.
+fn web_router(dist: &std::path::Path) -> axum::Router {
+    use tower_http::services::{ServeDir, ServeFile};
+    axum::Router::new()
+        .fallback_service(ServeDir::new(dist).fallback(ServeFile::new(dist.join("index.html"))))
+        .layer(axum::middleware::from_fn(static_headers))
+}
+
+async fn static_headers(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::http::{HeaderValue, StatusCode, header};
+    use axum::response::IntoResponse;
+    let file = req.uri().path().rsplit('/').next().unwrap_or("").to_owned();
+    let mut response = next.run(req).await;
+    let html = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|v| v.as_bytes().starts_with(b"text/html"));
+    // An old tab asks for a bundle that an update removed. Answering with the
+    // app page would let the service worker store HTML under a script URL.
+    // Lesson ids hold dots too, as in /lesson/1.1, so match asset types by name.
+    let asset = file.rsplit_once('.').is_some_and(|(_, kind)| {
+        ["js", "wasm", "css", "json", "woff2", "png", "wav"].contains(&kind)
+    });
+    if html && asset {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let hashed = file
+        .split(['-', '_', '.'])
+        .any(|part| (15..=16).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_hexdigit()));
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(if hashed {
+            "public, max-age=31536000, immutable"
+        } else {
+            "no-cache"
+        }),
+    );
+    response
+}
+
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term = signal(SignalKind::terminate()).expect("listen for SIGTERM");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
+    println!("lore-api shutting down...");
+}
+
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -85,24 +144,25 @@ async fn main() {
     // when a dist exists; API routes registered above keep priority.
     let app = match web_dist_dir() {
         Some(dist) => {
-            let index = dist.join("index.html");
-            let serve = tower_http::services::ServeDir::new(&dist)
-                .fallback(tower_http::services::ServeFile::new(index));
             println!("serving web dist {} at /", dist.display());
-            app.fallback_service(serve)
+            app.fallback_service(web_router(&dist))
         }
         None => app,
     };
+    // Outermost, so the page itself is covered and not only the API replies.
+    let app = access::harden(app);
 
     let tcp_listener = tokio::net::TcpListener::bind(addr).await.expect("bind tcp");
     println!("lore-api listening on http://{addr}");
 
+    #[cfg(unix)]
     let unix_sock = std::env::var("LORE_UNIX_SOCKET")
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .map(PathBuf::from);
 
+    #[cfg(unix)]
     if let Some(sock_path) = unix_sock {
         if let Some(parent) = sock_path.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -116,10 +176,10 @@ async fn main() {
             std::fs::remove_file(&sock_path).expect("Remove old socket");
         }
         let uds_listener = tokio::net::UnixListener::bind(&sock_path).expect("bind unix socket");
-        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&sock_path, std::fs::Permissions::from_mode(0o600));
+            std::fs::set_permissions(&sock_path, std::fs::Permissions::from_mode(0o600))
+                .expect("restrict unix socket to its owner");
         }
         println!("lore-api listening on unix://{}", sock_path.display());
 
@@ -132,13 +192,15 @@ async fn main() {
             res = axum::serve(uds_listener, app) => {
                 if let Err(e) = res { eprintln!("unix socket server error: {e}"); }
             }
-            _ = tokio::signal::ctrl_c() => {
-                println!("lore-api shutting down...");
-            }
+            _ = shutdown_signal() => {}
         }
         let _ = std::fs::remove_file(&sock_cleanup);
-    } else {
-        axum::serve(tcp_listener, app).await.expect("serve");
+        return;
+    }
+
+    tokio::select! {
+        res = axum::serve(tcp_listener, app) => res.expect("serve"),
+        _ = shutdown_signal() => {}
     }
 }
 
@@ -176,6 +238,31 @@ mod tests {
         let mut buf = String::new();
         stream.read_to_string(&mut buf).await.unwrap();
         buf
+    }
+
+    #[tokio::test]
+    async fn pages_get_security_headers_and_missing_bundles_are_404() {
+        let dist = std::env::temp_dir().join(format!("lore-dist-{}", std::process::id()));
+        std::fs::create_dir_all(&dist).unwrap();
+        std::fs::write(dist.join("index.html"), "<!doctype html>".repeat(40)).unwrap();
+        std::fs::write(dist.join("app-0123456789abcdef.js"), "let a=1;".repeat(200)).unwrap();
+        let app = access::harden(axum::Router::new().fallback_service(web_router(&dist)));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.ok() });
+
+        let page = send_http(addr, "GET", "/lesson/1.1", None)
+            .await
+            .to_lowercase();
+        assert!(page.starts_with("http/1.1 200"), "{page}");
+        assert!(page.contains("frame-ancestors 'none'") && page.contains("connect-src 'self'"));
+        assert!(page.contains("x-frame-options: deny") && page.contains("cache-control: no-cache"));
+        let bundle = send_http(addr, "GET", "/app-0123456789abcdef.js", None).await;
+        assert!(bundle.contains("immutable"), "{bundle}");
+        let stale = send_http(addr, "GET", "/app-fedcba9876543210.js", None).await;
+        assert!(stale.starts_with("HTTP/1.1 404"), "{stale}");
+        server.abort();
+        std::fs::remove_dir_all(dist).unwrap();
     }
 
     #[tokio::test]

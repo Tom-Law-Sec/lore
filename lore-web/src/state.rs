@@ -37,6 +37,25 @@ export function lore_storage_set(key, val) {
             window.localStorage.setItem(key, val);
             window.loreProgressChanged?.(key);
         }
+    } catch (_) {
+        // A full device would otherwise lose the lesson without a word.
+        if (document.querySelector('.storage-full')) return;
+        const note = document.createElement('p');
+        note.className = 'storage-full screen-notice';
+        note.setAttribute('role', 'alert');
+        note.textContent = 'Storage on this device is full. New progress is not being saved. Free some space, then reload.';
+        document.body.prepend(note);
+    }
+}
+export function lore_storage_set_aside(key) {
+    try {
+        window.localStorage.setItem(key + '.damaged', window.localStorage.getItem(key));
+        // Without the shared base, sync takes the server copy instead of
+        // reading the reset profile as something the learner did.
+        for (const k of Object.keys(window.localStorage)) {
+            if (k.startsWith('lore.sync.v1.')) window.localStorage.removeItem(k);
+        }
+        window.localStorage.removeItem(key);
     } catch (_) {}
 }
 export function lore_connect_progress(url, cb) {
@@ -83,6 +102,7 @@ export function lore_fetch_json(url, method, bodyJson, timeoutMs, cb) {
 extern "C" {
     pub(crate) fn lore_storage_get(key: &str) -> Option<String>;
     pub(crate) fn lore_storage_set(key: &str, val: &str);
+    fn lore_storage_set_aside(key: &str);
     fn lore_connect_progress(url: &str, cb: &Closure<dyn FnMut(String)>);
     pub fn lore_now_secs() -> f64;
     fn lore_apply_theme(mode: &str);
@@ -157,12 +177,21 @@ pub fn use_server_url() -> RwSignal<String> {
         .0
 }
 
-/// Load `GameState` from `localStorage` (falling back to defaults if absent or corrupt)
-/// and enforce 24-hour Streak Save protection automatically.
+/// Read saved progress. Damaged data is set aside, never overwritten.
+fn load_progress<T: serde::de::DeserializeOwned + Default>(key: &str) -> T {
+    let Some(raw) = lore_storage_get(key) else {
+        return T::default();
+    };
+    serde_json::from_str(&raw).unwrap_or_else(|_| {
+        lore_storage_set_aside(key);
+        T::default()
+    })
+}
+
+/// Load `GameState` from `localStorage` and enforce 24-hour Streak Save
+/// protection automatically.
 pub fn load_game_state() -> GameState {
-    let mut state: GameState = lore_storage_get(STORAGE_KEY)
-        .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default();
+    let mut state: GameState = load_progress(STORAGE_KEY);
     let now = now_unix_secs();
     state.enforce_streak_saves(now);
     state.rollover_day(now);
@@ -178,9 +207,14 @@ pub fn save_game_state(state: &GameState) {
 
 /// Load the FSRS deck from `localStorage` (empty on fresh install until a course is enrolled).
 pub fn load_srs_deck() -> Vec<SrsCard> {
-    lore_storage_get(SRS_STORAGE_KEY)
-        .and_then(|raw| serde_json::from_str::<Vec<SrsCard>>(&raw).ok())
-        .unwrap_or_default()
+    let mut deck: Vec<SrsCard> = load_progress(SRS_STORAGE_KEY);
+    // Earlier versions filed every lesson card under a Japanese dictionary.
+    for card in &mut deck {
+        if card.card_id.starts_with("lesson-") && card.source_id == "src-jmdict" {
+            card.source_id = "lesson".into();
+        }
+    }
+    deck
 }
 
 /// Persist the FSRS deck to `localStorage` and mirror to IndexedDB.

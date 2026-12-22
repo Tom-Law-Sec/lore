@@ -57,3 +57,52 @@ test('devices merge offline completions and retry a lost acknowledgement once',a
     expect(data.game.xp).toBe(40);
   } finally {await web.close();await phone.close();}
 });
+
+test('damaged local progress is set aside and the server copy survives', async ({ page }) => {
+  await mockLoreApi(page);
+  let revision = 1;
+  let data: any;
+  await page.route('**/api/progress', async route => {
+    if (route.request().method() === 'GET') {
+      if (!data) return route.fulfill({ status: 503 });
+      return route.fulfill({ json: { revision, data } });
+    }
+    data = route.request().postDataJSON().data;
+    revision++;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto('/me');
+  await page.waitForFunction(() => localStorage.getItem('lore.game_state.v1'));
+  const game = await page.evaluate(() => JSON.parse(localStorage.getItem('lore.game_state.v1')!));
+  const card = { card_id: 'lesson-x-1', front: 'q', back: 'a', hint: null, unit_id: '1', source_id: 'lesson',
+    memory: null, scheduled_days: 0, due_ts: 1, last_review_ts: null, reps: 0, lapses: 0 };
+  data = { game: { ...game, xp: 500, gems: 40 }, active: '', watched: [], deck: [card, { ...card, card_id: 'lesson-y-1' }], clips: {}, checkpoints: {} };
+  const sync = async () => {
+    await page.evaluate(() => dispatchEvent(new Event('online')));
+    await expect(page.getByTestId('sync-status')).toContainText('Progress synced');
+  };
+  await sync();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('lore.game_state.v1')!).xp)).toBe(500);
+
+  // One device opens a chest and deletes a course. Both changes must reach the server.
+  const saves = data.game.streak_freezes;
+  await page.evaluate(() => {
+    const g = JSON.parse(localStorage.getItem('lore.game_state.v1')!);
+    g.claimed_chests.push('chest-1');
+    g.streak_freezes += 1;
+    localStorage.setItem('lore.game_state.v1', JSON.stringify(g));
+    const deck = JSON.parse(localStorage.getItem('lore.srs_deck.v1')!);
+    localStorage.setItem('lore.srs_deck.v1', JSON.stringify(deck.filter((c: any) => c.card_id !== 'lesson-y-1')));
+  });
+  await sync();
+  await expect.poll(() => data.deck.map((c: any) => c.card_id)).toEqual(['lesson-x-1']);
+  expect(data.game.streak_freezes).toBe(saves + 1);
+
+  await page.evaluate(() => localStorage.setItem('lore.game_state.v1', '{"xp":'));
+  await page.reload();
+  await sync();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('lore.game_state.v1')!).xp)).toBe(500);
+  expect(data.game.xp).toBe(500);
+  expect(data.deck).toHaveLength(1);
+  expect(await page.evaluate(() => localStorage.getItem('lore.game_state.v1.damaged'))).toBe('{"xp":');
+});

@@ -271,12 +271,13 @@ async fn submit_review(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         .ok_or(StatusCode::NOT_FOUND)?;
     let (updated, log) = schedule_review(&card, rating, now_unix_secs());
-    db::save_card(&state.pool, &updated)
+    let failed = |_| StatusCode::INTERNAL_SERVER_ERROR;
+    let mut tx = state.pool.begin().await.map_err(failed)?;
+    db::save_card(&mut *tx, &updated).await.map_err(failed)?;
+    db::append_review_log(&mut *tx, &log)
         .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    db::append_review_log(&state.pool, &log)
-        .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        .map_err(failed)?;
+    tx.commit().await.map_err(failed)?;
     Ok(Json(updated))
 }
 
@@ -385,7 +386,7 @@ async fn post_lab_verify(Json(req): Json<LabVerifyRequest>) -> Json<LabVerifyRes
         _ => false,
     };
     let message = if passed {
-        "Lab check passed (isolated end-state verified).".into()
+        "Correct. Lore checked your written answer, not a running lab.".into()
     } else {
         "Not quite — check the lab objective and try again.".into()
     };

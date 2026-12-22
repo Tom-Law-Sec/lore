@@ -168,7 +168,7 @@ pub fn route_study_prompt(prompt: &str) -> StudyRequestKind {
     if lower.contains("audio") || lower.contains("listen") || lower.contains("recap") {
         return StudyRequestKind::AudioRecap;
     }
-    if lower.contains("cheat") || lower.contains("sheet") || lower.contains("print") {
+    if lower.contains("cheat") || lower.contains("sheet") || lower.contains("printable") {
         return StudyRequestKind::CheatSheet;
     }
 
@@ -235,9 +235,14 @@ pub fn cards_for_completed_lesson(course: &Course, lesson_id: &str, now_ts: i64)
                 prompt.pronunciation.clone(),
             ),
             Exercise::FillBlank {
-                id, prompt, accept, ..
+                id,
+                prompt,
+                before,
+                after,
+                accept,
+                ..
             } => (
-                prompt.text.clone(),
+                format!("{}\n{before}_____{after}", prompt.text),
                 accept.first().cloned().unwrap_or_default(),
                 id.as_str(),
                 prompt.pronunciation.clone(),
@@ -310,7 +315,7 @@ pub fn cards_for_completed_lesson(course: &Course, lesson_id: &str, now_ts: i64)
                 back,
                 Some(format!("From: {}", lesson.title)),
                 unit.id.clone(),
-                "src-jmdict",
+                format!("lesson:{lesson_id}"),
                 now_ts,
             );
             if let Some(p) = pron {

@@ -33,17 +33,26 @@ if [[ $mode != --foreground ]]; then
 fi
 if ! curl -fsS --max-time 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then :
 elif [[ $mode == --foreground ]] || ! systemctl --user is-active --quiet lore.service; then fail "Port in use. Set LORE_PORT.";fi
+if [[ ! -d $root/accounts ]]; then
+  # Subscription sign-in from the app. The access key protects it. Delete the file to turn it off.
+  install -d -m700 "$root" "$root/accounts"
+  : > "$root/accounts/enabled"
+fi
 install -d -m700 "$cfg" "$root" "$root/accounts" "$root/data"
 key="$cfg/access.key"
 if [[ ! -e $key ]]; then
-  (set -C; openssl rand -hex 32 > "$key")
+  # Rename last. An interrupted run would leave an empty key that blocks every retry.
+  openssl rand -hex 32 > "$key.new"
+  mv -n "$key.new" "$key"
 fi
 chmod 600 "$key"
 grep -Eq '^[0-9a-f]{64}$' "$key" || fail 'Invalid access key. Preserve it and check the installation.'
-stage=$(mktemp -d "$root/release.XXXXXXXX")
+stage=$(mktemp -d "$root/release.$(date +%Y%m%d-%H%M%S).XXXX")
+previous=$(readlink "$root/current" || true)
 install -m700 lore-api "$stage/lore-api"
 cp -R web "$stage/web"
 if [[ -d scripts ]]; then cp -R scripts "$stage/scripts";fi
+if [[ -f LICENSE ]]; then cp LICENSE "$stage/LICENSE";fi
 ln -s "$stage" "$stage.link"
 mv -Tf "$stage.link" "$root/current"
 printf 'Your private access key is in %s\n' "$key"
@@ -70,7 +79,11 @@ Environment=PATH=%h/.cargo/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 UMask=0077
 NoNewPrivileges=yes
 LimitCORE=0
-TasksMax=256
+TasksMax=512
+# Learner programs run inside this service. Contain a runaway one, and keep the
+# server up when the kernel stops it.
+MemoryMax=4G
+OOMPolicy=continue
 Restart=on-failure
 RestartSec=5
 UNIT
@@ -79,7 +92,15 @@ printf '\n[Install]\nWantedBy=default.target\n' >> "$unit"
 systemctl --user daemon-reload
 systemctl --user enable lore.service
 systemctl --user restart lore.service
-curl -fsS --retry 8 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$port/health" >/dev/null
+if ! curl -fsS --retry 8 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$port/health" >/dev/null; then
+  if [[ -n $previous && -d $previous ]]; then
+    ln -s "$previous" "$previous.link"
+    mv -Tf "$previous.link" "$root/current"
+    systemctl --user restart lore.service
+    fail "The new version did not start, so the previous one is running again. See journalctl --user -u lore.service"
+  fi
+  fail 'Lore did not start. See journalctl --user -u lore.service'
+fi
 if [[ $mode == --tailscale ]]; then
   tailscale serve --bg "http://127.0.0.1:$port"
 fi

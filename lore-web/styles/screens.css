@@ -1803,7 +1803,7 @@
   overflow-x: auto;
 }
 
-/* ---------------------------------------------------------------- v6 Brilliant Diagrams & Tap-Pip Tutor Drawer */
+/* ---------------------------------------------------------------- v6 Diagrams & Tap-Pip Tutor Drawer */
 .pip-fab {
   position: absolute;
   right: 14px;
@@ -2017,7 +2017,7 @@
   padding: 0 16px;
 }
 
-/* Brilliant-style animated diagram card */
+/* Animated diagram card */
 .brilliant-card {
   padding: var(--space-3);
   border-radius: 14px;

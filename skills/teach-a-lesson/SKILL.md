@@ -26,6 +26,13 @@ Use a consistent voice and a direct example of the exact concept being taught. I
 3. Choose 3–5 teaching cards. First explain the idea and purpose in ordinary language. Then show one complete example and explain each new step. Separate what the learner writes from what they observe. In programming, use a card titled “What the program prints” with only the exact output in its example field. In other subjects separate the demonstration from the interpretation. Finish with one explained variation or common mistake. A video supplements the explanation.
 4. Check the plan against the actual cards. A beginner should be able to point to a sentence or demonstration for each quiz answer. Include a small prediction and application, then a practical that combines taught steps. Do not copy the same quiz three times or require unseen tools. For a retry keep these teaching requirements even when compacting the JSON.
 
+## Write questions that find a misunderstanding
+
+- Build each wrong option from a mistake a learner would really make at this point. In the feedback, say what that mistake was.
+- Keep options alike in length, detail and grammar. The right answer must not be the longest or the only precise one.
+- Ask one thing at a time. Leave out “all of the above”, “none of the above” and trick wording. Never show the answer in the question.
+- When earlier teaching is supplied, recap one idea from it in a sentence and let one question use that idea. Recall after a gap makes it last.
+
 ## Prepare a lecture, then teach it
 
 Before drafting the course, compare the prerequisite sequence, instructor chapter headings, worked examples and common mistakes in the supplied materials. Identify the first unfamiliar idea in each unit. Choose the simplest demonstration that makes the idea observable. Do not claim to have watched a video when only headings or summaries are available.

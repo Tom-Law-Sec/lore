@@ -1,4 +1,4 @@
-//! Brilliant-style dynamic animated visual diagrams & anti-cheating Socratic Pip tutor (`lore-core`).
+//! Dynamic animated visual diagrams & anti-cheating Socratic Pip tutor (`lore-core`).
 //!
 //! Rules enforced deterministically across BOTH offline preview and live AI providers:
 //! - Pip guides understanding based on completed lessons and alternative mental models.
@@ -31,7 +31,7 @@ fn finite_clamp(v: f64, lo: f64, hi: f64, fallback: f64) -> f64 {
     }
 }
 
-/// Family of Brilliant-style animated visual diagram/graph.
+/// Family of Animated visual diagram/graph.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum DiagramKind {
@@ -151,7 +151,7 @@ pub struct DiagramNode {
     pub detail: String,
 }
 
-/// Single progressive step inside a Brilliant-style diagram card.
+/// Single progressive step inside a diagram card.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct DiagramStep {
     pub title: String,
@@ -421,7 +421,7 @@ pub fn should_attach_diagram(message: &str, context: &str, want_diagram: bool) -
     .any(|k| combined.contains(k))
 }
 
-/// Generate a typed, dynamic Brilliant-style interactive visual diagram tailored to the topic hint.
+/// Generate a typed, dynamic interactive visual diagram tailored to the topic hint.
 pub fn generate_visual_diagram(topic_hint: &str) -> VisualDiagram {
     let lower = topic_hint.to_lowercase();
 

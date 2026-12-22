@@ -5,33 +5,24 @@
  * manifest + icons + a registered service worker in a secure context.
  *
  * Strategy (hand-rolled, no Workbox dependency to keep the build simple):
- *   - PRECACHE (versioned): the stable-name app-shell files we can list up
- *     front — index.html, the manifest, the self-hosted fonts and the icons.
- *     These have stable names, so they are safe to precache at install.
- *   - RUNTIME (versioned): everything else. Trunk emits HASHED names for the
- *     JS/WASM/CSS bundles (e.g. lore-web-<hash>.js, lore-web-<hash>_bg.wasm),
- *     so they cannot be listed in a precache manifest. Instead they are cached
- *     on first fetch (cache-first + cache-on-network). After the first online
- *     load the whole app is in cache and works offline.
+ *   - PRECACHE (versioned): the app shell. Stable-name files are listed below.
+ *     Trunk hashes the JS/WASM/CSS names, so install reads them out of the
+ *     fresh index.html. The app then works offline after the first visit.
+ *   - Navigations and wasm-bindgen snippets go to the network first, so a deploy arrives on the next
+ *     load. The cached shell answers when the server cannot be reached.
+ *   - RUNTIME (versioned): every other static file, cache-first on first use.
  *
- * Cache versioning: bump VERSION on every deploy that changes app-shell files.
- * The activate handler deletes every cache that is not the current
- * PRECACHE/RUNTIME pair, so old hashed bundles do not accumulate forever.
+ * Bump VERSION when a stable-name file changes. The activate handler deletes
+ * every cache that is not the current PRECACHE/RUNTIME pair.
  */
 
-// lore-v2: Gemini-review fixes deploy (TopBar counts, Path=house icon, tab-bar
-// padding, ProgressBar gap) changed the app shell + hashed bundles. Bumping the
-// version makes any device holding the old SW install this one (skipWaiting)
-// and purge the stale lore-v1-* caches on activate.
-const VERSION = 'lore-v32';
+const VERSION = 'lore-v33';
 const PRECACHE = `${VERSION}-precache`;
 const RUNTIME = `${VERSION}-runtime`;
 
-// Stable-name files precached at install. Hashed bundles are NOT here (they are
-// runtime-cached). Keep this list in sync with what trunk copies to dist/.
+// Stable-name files precached at install, which also adds the hashed bundles.
+// Keep this list in sync with what trunk copies to dist/.
 const PRECACHE_URLS = [
-  './',
-  './index.html',
   './manifest.webmanifest',
   './fonts/nunito-latin.woff2',
   './fonts/nunito-latin-ext.woff2',
@@ -47,7 +38,22 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(PRECACHE)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then(async (cache) => {
+        const page = await fetch('./', { cache: 'reload' });
+        if (!page.ok) throw new Error('App shell unavailable');
+        const html = await page.clone().text();
+        const files = new Set(PRECACHE_URLS);
+        for (const [name] of html.matchAll(/[\w./-]+-[0-9a-f]{15,16}(?:_bg)?\.(?:js|wasm|css)/g)) {
+          files.add(name);
+          if (!name.endsWith('.js')) continue;
+          // The page does not list the small scripts that the main one imports.
+          const code = await (await fetch(name)).text();
+          for (const [path] of code.matchAll(/\.\/snippets\/[\w./-]+\.js/g)) files.add(path);
+        }
+        await cache.addAll([...files]);
+        // Last, so a stored page always has the bundles it names.
+        await cache.put('./', page);
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -76,6 +82,19 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname === '/health' || url.pathname.startsWith('/lore/api/')) return;
 
+  // The page names the current bundles. Snippets change without a new name. A
+  // stored copy of either could pair an old file with a new app.
+  const page = request.mode === 'navigate';
+  if (page || url.pathname.includes('/snippets/')) {
+    const stored = () => caches.match(page ? './' : request);
+    event.respondWith(
+      fetch(request, { signal: AbortSignal.timeout(5000) })
+        .then(async (fresh) => (fresh.ok ? fresh : (await stored()) || fresh))
+        .catch(async () => (await stored()) || Response.error()),
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;
@@ -84,20 +103,13 @@ self.addEventListener('fetch', (event) => {
         .then((response) => {
           // Cache successful basic responses so the app works offline after
           // this first online load. Ignore opaque/cross-origin and errors.
-          if (response && (response.status === 200 || response.status === 0) && response.type === 'basic') {
+          if (response && response.status === 200 && response.type === 'basic') {
             const copy = response.clone();
             caches.open(RUNTIME).then((cache) => cache.put(request, copy));
           }
           return response;
         })
-        .catch(() => {
-          // Network failed and nothing cached: for navigations fall back to the
-          // cached app shell so a deep link still boots the SPA offline.
-          if (request.mode === 'navigate') {
-            return caches.match('./');
-          }
-          return Response.error();
-        });
+        .catch(() => Response.error());
     }),
   );
 });

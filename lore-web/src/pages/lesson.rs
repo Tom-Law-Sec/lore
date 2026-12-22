@@ -4,7 +4,7 @@
 //! 1. `Teach`      — theory card, worked example, key points, timestamped video clip (before any quiz!)
 //! 2. `InProgress` / `Feedback` — retrieval-first questions with green/coral feedback sheets
 //! 3. `Practical`  — hands-on build/filter/application task with Pip Spyglass & server compiler check
-//! 4. `Complete`   — Duolingo-style celebration (rotating sunburst, 24-piece confetti, spring Pip,
+//! 4. `Complete`   — celebration (rotating sunburst, 24-piece confetti, spring Pip,
 //!    animated XP count-up, staggered stat tiles, streak ignition card)
 //!
 //! Wrapped standalone (no `AppShell`) matching `lore-04-lesson.png` / `lore-05-lesson-complete.png`.
@@ -219,6 +219,14 @@ pub fn LessonPlayer() -> impl IntoView {
     let srs_deck = use_srs_deck();
     let storage_settings = use_storage_settings();
 
+    let sources = StoredValue::new(
+        lesson
+            .teach_cards
+            .iter()
+            .filter_map(|c| c.evidence.as_ref())
+            .flat_map(|e| e.sources.clone())
+            .collect::<Vec<_>>(),
+    );
     let teach_cards = StoredValue::new(lesson.teach_cards);
     let teach_count = usize::from(teach_cards.with_value(|v| !v.is_empty()));
     let lesson_goal = StoredValue::new(lesson.objective.clone());
@@ -253,16 +261,17 @@ pub fn LessonPlayer() -> impl IntoView {
     let current_answer = RwSignal::new(None::<Answer>);
     let pip_state = RwSignal::new(PipState::Idle);
     let pip_trigger = RwSignal::new(None::<PipTrigger>);
-    let show_source = RwSignal::new(false);
-    let reported = RwSignal::new(false);
     let pip_drawer_open = RwSignal::new(false);
 
     // Stage 3 Practical state
+    let draft_key = format!("lore.practical.v1.{}", lesson.id);
     let practical_code = RwSignal::new(
-        practical
-            .with_value(|p| p.as_ref().map(|t| t.starter_code.clone()))
+        crate::state::lore_storage_get(&draft_key)
+            .filter(|s| !s.is_empty())
+            .or_else(|| practical.with_value(|p| p.as_ref().map(|t| t.starter_code.clone())))
             .unwrap_or_default(),
     );
+    let draft_key = StoredValue::new(draft_key);
     let practical_inspecting = RwSignal::new(false);
     let practical_status = RwSignal::new("Ready to inspect".to_string());
     let practical_feedback = RwSignal::new(None::<(bool, String)>);
@@ -304,7 +313,8 @@ pub fn LessonPlayer() -> impl IntoView {
         let elapsed_ms = (lore_lesson_now_ms() - start_ms.get_value()).max(0.0);
         let elapsed_secs = (elapsed_ms / 1000.0).round() as u64;
         let cc = correct_count.get_untracked();
-        let bonus = if has_practical { 10 } else { 0 };
+        let passed = practical_feedback.with_untracked(|f| matches!(f, Some((true, _))));
+        let bonus = if passed { 10 } else { 0 };
         let xp = (cc as u32) * 10 + bonus;
         let accuracy = if total > 0 {
             ((cc as f64 / total as f64) * 100.0).round() as u32
@@ -323,6 +333,9 @@ pub fn LessonPlayer() -> impl IntoView {
         let lid = lesson_id_stored.get_value();
         let now = now_unix_secs();
         crate::state::save_checkpoint(&lid, 0, 0, total);
+        if has_practical {
+            draft_key.with_value(|k| crate::state::lore_storage_set(k, ""));
+        }
         game_state.update(|gs| {
             gs.record_lesson_completion(&lid, xp, accuracy, now);
         });
@@ -396,8 +409,6 @@ pub fn LessonPlayer() -> impl IntoView {
             pip_trigger.set(Some(PipTrigger::Wrong));
         }
         pip_state.set(PipState::Idle);
-        show_source.set(false);
-        reported.set(false);
         phase.set(Phase::Feedback {
             correct: is_correct,
             explanation,
@@ -428,8 +439,6 @@ pub fn LessonPlayer() -> impl IntoView {
             current_answer.set(None);
             pip_state.set(PipState::Idle);
             pip_trigger.set(None);
-            show_source.set(false);
-            reported.set(false);
             phase.set(Phase::InProgress);
         }
     };
@@ -806,7 +815,7 @@ pub fn LessonPlayer() -> impl IntoView {
                                             autocapitalize="off"
                                             spellcheck="false"
                                             prop:value=move || practical_code.get()
-                                            disabled=move || practical_inspecting.get() on:input=move |ev| {practical_code.set(event_target_value(&ev));practical_feedback.set(None); practical_status.set("Ready to inspect".into());}
+                                            disabled=move || practical_inspecting.get() on:input=move |ev| {practical_code.set(event_target_value(&ev));draft_key.with_value(|k|crate::state::lore_storage_set(k,&practical_code.get_untracked()));practical_feedback.set(None); practical_status.set("Ready to inspect".into());}
                                         ></textarea>
 
                                         <div class="practical-actions">
@@ -821,7 +830,8 @@ pub fn LessonPlayer() -> impl IntoView {
                                             {matches!(task.filename.rsplit('.').next(),Some("rs"|"py"|"js"|"c"|"cc"|"cpp"|"cxx")).then(||view!{
                                                 <button type="button" class="btn btn-ghost" disabled=move || practical_inspecting.get() on:click=move |_| inspect(true)>"Run"</button>
                                             })}
-                                            <a href="/labs" target="_blank" rel="noopener" class="btn btn-ghost">
+                                            // `opener` keeps this tab's session, or the new tab asks for the server key.
+                                            <a href="/labs" target="_blank" rel="opener" class="btn btn-ghost">
                                                 "Terminal"
                                             </a>
                                         </div>
@@ -934,6 +944,17 @@ pub fn LessonPlayer() -> impl IntoView {
                                 >
                                     "COMPLETE LESSON"
                                 </button>
+                                // The reviewer can be offline or wrong. The quiz is already done.
+                                {move || practical_feedback.with(|v| matches!(v, Some((false, _)))).then(|| view! {
+                                    <button
+                                        type="button"
+                                        class="btn btn-ghost"
+                                        data-testid="practical-skip"
+                                        on:click=move |_| finish_lesson()
+                                    >
+                                        "Finish without the practical bonus"
+                                    </button>
+                                })}
                             </footer>
                         }
                         .into_any(),
@@ -963,7 +984,7 @@ pub fn LessonPlayer() -> impl IntoView {
                                     <h2 class="feedback-title">
                                         {if correct { "Correct!" } else { "Not quite" }}
                                     </h2>
-                                    {correct.then(|| view! {
+                                    {(correct && !practice).then(|| view! {
                                         <span class="feedback-xp">"+10 XP"</span>
                                     })}
                                 </div>
@@ -972,35 +993,24 @@ pub fn LessonPlayer() -> impl IntoView {
                                     <p class="feedback-explanation">{text}</p>
                                 })}
 
-                                <div class="feedback-meta">
-                                    <button
-                                        type="button"
-                                        class="feedback-sourced"
-                                        on:click=move |_| show_source.update(|v| *v = !*v)
-                                    >
-                                        <Icon icon=icondata::LuShieldCheck />
-                                        <span>"Sourced · see source"</span>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="feedback-flag"
-                                        aria-label="Report a problem"
-                                        on:click=move |_| reported.set(true)
-                                    >
-                                        <Icon icon=icondata::LuFlag />
-                                    </button>
-                                </div>
-
-                                {move || show_source.get().then(|| view! {
-                                    <p class="feedback-report-note">
-                                        "Verified against course reference material."
-                                    </p>
-                                })}
-                                {move || reported.get().then(|| view! {
-                                    <p class="feedback-report-note">
-                                        "Flagged for re-review — thanks for reporting."
-                                    </p>
-                                })}
+                                {if sources.with_value(|s| s.is_empty()) {
+                                    view! {
+                                        <p class="feedback-report-note" data-testid="feedback-unsourced">
+                                            "Written with AI help. Check important facts."
+                                        </p>
+                                    }.into_any()
+                                } else {
+                                    view! {
+                                        <details class="feedback-report-note" data-testid="feedback-sources">
+                                            <summary>"Sources matched in this lesson"</summary>
+                                            {sources.get_value().into_iter().map(|(url, quote)| view! {
+                                                <p>
+                                                    <a href=url target="_blank" rel="noopener noreferrer">{quote}</a>
+                                                </p>
+                                            }).collect_view()}
+                                        </details>
+                                    }.into_any()
+                                }}
 
                                 <button
                                     type="button"
@@ -1041,7 +1051,7 @@ pub fn LessonPlayer() -> impl IntoView {
     .into_any()
 }
 
-/// Duolingo-style Lesson Complete celebration screen (`lore-05-lesson-complete.png` + v8 motion).
+/// Lesson Complete celebration screen (`lore-05-lesson-complete.png` + v8 motion).
 #[component]
 fn LessonComplete(
     xp: u32,
