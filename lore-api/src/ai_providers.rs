@@ -570,6 +570,8 @@ fn http() -> &'static reqwest::Client {
         reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(15))
+            // For lookups. A chat call sets its own longer limit.
+            .timeout(Duration::from_secs(TEST_TIMEOUT_SECS))
             .build()
             .expect("HTTP client")
     })
@@ -697,7 +699,12 @@ impl Call<'_> {
         // Local engines: an empty model means "auto" — pick the first model the
         // engine reports from GET /models.
         let model = if local && self.model.trim().is_empty() {
-            let models = fetch_openai_models(http(), self.base_url, self.api_key).await?;
+            // This holds the local lock, so an engine that never answers would
+            // otherwise block every later request.
+            let lookup = fetch_openai_models(http(), self.base_url, self.api_key);
+            let models = tokio::time::timeout(Duration::from_secs(self.timeout_secs), lookup)
+                .await
+                .map_err(|_| "Local engine did not list its models in time.".to_string())??;
             models.first().cloned().ok_or_else(|| {
                 format!(
                     "{} reported no models at {} — load a model into the engine or set one explicitly in AI settings",
@@ -1841,6 +1848,29 @@ mod tests {
         assert_eq!(reply.unwrap(), "{}");
         assert_eq!(CALLS.load(Ordering::SeqCst), 2);
         assert_eq!(local_context(&format!("{base}/v1"), None).await, Some(4096));
+    }
+
+    #[tokio::test]
+    async fn an_engine_that_never_lists_models_releases_the_local_lock() {
+        let _env = ENV_LOCK.lock().await;
+        let base = serve(axum::Router::new().route(
+            "/v1/models",
+            get(|| async { std::future::pending::<StatusCode>().await }),
+        ))
+        .await;
+        let mut cfg = AiProviderPublicConfig::default_for(AiProviderKind::LocalLlama);
+        cfg.base_url = base;
+        let ask = vec![("user", "hi".to_string())];
+        let call = call_provider_json(&cfg, None, "rules", ask, 64, 1);
+        let reply = tokio::time::timeout(Duration::from_secs(10), call).await;
+        assert!(
+            reply
+                .expect("the call must end")
+                .unwrap_err()
+                .contains("in time")
+        );
+        let lock = tokio::time::timeout(Duration::from_secs(5), LOCAL_INFERENCE.lock()).await;
+        assert!(lock.is_ok(), "the lock must be free again");
     }
 
     #[test]

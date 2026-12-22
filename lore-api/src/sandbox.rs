@@ -394,17 +394,28 @@ pub fn sanitize_slug(raw: &str, fallback: &str, allow_underscore: bool) -> Strin
     }
 }
 
+/// The sandbox can write to this folder. `create_new` refuses a link planted
+/// there, even a dangling one, so the server never writes through it.
+fn seed_file(path: &Path, text: &str) {
+    use std::io::Write;
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path);
+    if let Ok(mut file) = file {
+        let _ = file.write_all(text.as_bytes());
+    }
+}
+
 fn seed_practice_files(dir: &Path, title: &str, lang_hint: Option<&str>) -> Vec<String> {
     let _ = std::fs::create_dir_all(dir);
     let readme = dir.join("README.md");
-    if !readme.exists() {
-        let _ = std::fs::write(
-            &readme,
-            format!(
-                "# {title}\n\nIsolated Lore practice workspace.\n\nTry:\n- `rustc --edition 2024 main.rs -o /tmp/main && /tmp/main`\n- `g++ -std=c++20 -Wall -Wextra main.cpp -o /tmp/app && /tmp/app`\n- `python3 script.py`\n"
-            ),
-        );
-    }
+    seed_file(
+        &readme,
+        &format!(
+            "# {title}\n\nIsolated Lore practice workspace.\n\nTry:\n- `rustc --edition 2024 main.rs -o /tmp/main && /tmp/main`\n- `g++ -std=c++20 -Wall -Wextra main.cpp -o /tmp/app && /tmp/app`\n- `python3 script.py`\n"
+        ),
+    );
     let want_cpp = lang_hint
         .map(|l| l.to_lowercase().contains("c++") || l.to_lowercase().contains("cpp"))
         .unwrap_or(false)
@@ -418,29 +429,29 @@ fn seed_practice_files(dir: &Path, title: &str, lang_hint: Option<&str>) -> Vec<
         .unwrap_or(false);
 
     let main_rs = dir.join("main.rs");
-    if !main_rs.exists() && (!want_cpp && !want_py && !want_js || title == "default") {
-        let _ = std::fs::write(
+    if !want_cpp && !want_py && !want_js || title == "default" {
+        seed_file(
             &main_rs,
             "fn main() {\n    let message = String::from(\"Hello from Lore!\");\n    println!(\"{message}\");\n}\n",
         );
     }
     let main_cpp = dir.join("main.cpp");
-    if !main_cpp.exists() && (want_cpp || title == "default") {
-        let _ = std::fs::write(
+    if want_cpp || title == "default" {
+        seed_file(
             &main_cpp,
             "#include <iostream>\n#include <string>\n\nint main() {\n    std::string message = \"Hello from Lore C++!\";\n    std::cout << message << '\\n';\n    return 0;\n}\n",
         );
     }
     let script_py = dir.join("script.py");
-    if !script_py.exists() && (want_py || title == "default") {
-        let _ = std::fs::write(
+    if want_py || title == "default" {
+        seed_file(
             &script_py,
             "def greet(name: str) -> str:\n    return f\"Hello, {name}!\"\n\nif __name__ == \"__main__\":\n    print(greet(\"Lore\"))\n",
         );
     }
     let index_js = dir.join("index.js");
-    if !index_js.exists() && want_js {
-        let _ = std::fs::write(
+    if want_js {
+        seed_file(
             &index_js,
             "function add(a, b) {\n  return a + b;\n}\nconsole.log('add(2, 3) =', add(2, 3));\n",
         );
@@ -967,6 +978,28 @@ mod tests {
         })
         .await;
         assert!(res.stderr.contains("line 2"), "{}", res.stderr);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn links_planted_in_the_terminal_are_not_followed_by_the_server() {
+        let outside = std::env::temp_dir().join(format!("lore-escape-{}", std::process::id()));
+        let _ = std::fs::remove_file(&outside);
+        let run = |command: String| async move {
+            exec_terminal_command(&TerminalExecRequest {
+                command,
+                session_id: Some("test-link".into()),
+                timeout_secs: Some(3),
+            })
+            .await
+        };
+        let planted = run(format!("ln -sfn {} README.md", outside.display())).await;
+        assert_eq!(planted.exit_code, 0, "{planted:?}");
+        run("true".into()).await;
+        assert!(!outside.exists(), "the server wrote outside the sandbox");
+        let edited = run("rm README.md; echo mine > README.md".into()).await;
+        assert_eq!(edited.exit_code, 0, "{edited:?}");
+        assert_eq!(run("cat README.md".into()).await.stdout, "mine\n");
     }
 
     #[tokio::test]
