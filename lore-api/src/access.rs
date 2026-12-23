@@ -101,7 +101,16 @@ impl Sessions {
 
     fn remove(&self, token: &str) -> bool {
         let mut map = self.map.lock().unwrap();
-        map.remove(&hash(token)).is_none() || self.save(&map)
+        let id = hash(token);
+        let Some(until) = map.remove(&id) else {
+            return true;
+        };
+        if self.save(&map) {
+            return true;
+        }
+        // Still on disk, so keep it signed in here too and let the next try save.
+        map.insert(id, until);
+        false
     }
 }
 fn matches_key(a: &str, b: &str) -> bool {
@@ -280,6 +289,15 @@ fn devices_stay_signed_in_until_logout_expiry_or_a_new_key() {
     assert!(!std::fs::read_to_string(&path).unwrap().contains("phone"));
     restarted.remove("phone");
     assert!(!restarted.check("phone", t));
+    restarted.add("phone", t);
+    // A folder where the file belongs makes every save fail.
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(!restarted.remove("phone"));
+    assert!(!restarted.remove("phone"), "a retry must not claim success");
+    std::fs::remove_dir(&path).unwrap();
+    assert!(restarted.remove("phone"));
+    assert!(!Sessions::load(path.clone(), "k1").check("phone", t));
     restarted.add("phone", t);
     assert!(!Sessions::load(path.clone(), "k2").check("phone", t));
     std::fs::remove_file(path).unwrap();

@@ -89,11 +89,15 @@
   };
   document.addEventListener('click',async e=>{
     if(!e.target.closest('[data-lock-server]'))return;
+    // This device forgets the session first, whatever the server manages to do.
+    const held=token;
+    token='';
+    localStorage.removeItem(slot);
     try{
-      const r=await request(base+'/api/logout',{method:'POST',headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(4000)});
-      // 401 means the server has already forgotten this device.
+      const r=await request(base+'/api/logout',{method:'POST',headers:{Authorization:'Bearer '+held},redirect:'error',signal:AbortSignal.timeout(4000)});
+      // 401 means the server had already forgotten it.
       if(!r.ok&&r.status!==401)throw Error();
-      localStorage.removeItem(slot);location.reload();
-    }catch{alert('Could not sign out. Check your connection and try again.');}
+    }catch{alert('Signed out on this device, but the server did not confirm it. A new server key signs every device out.');}
+    location.reload();
   });
 })();
