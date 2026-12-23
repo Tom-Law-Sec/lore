@@ -99,6 +99,7 @@ pub async fn init_db(database_url: &str) -> Result<SqlitePool, sqlx::Error> {
     crate::jobs::resume_interrupted_jobs(&pool, 0).await?;
     crate::ai_providers::ensure_table(&pool).await?;
     crate::cloud_storage::ensure_table(&pool).await?;
+    crate::word_art::ensure_table(&pool).await?;
     crate::course_gen::ensure_tables(&pool).await?;
 
     seed_defaults(&pool).await?;

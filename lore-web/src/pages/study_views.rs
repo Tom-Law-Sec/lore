@@ -16,7 +16,11 @@ use lore_core::{
 use wasm_bindgen::prelude::*;
 
 use crate::components::Icon;
-use crate::state::{now_unix_secs, use_course_catalog, use_game_state, use_srs_deck};
+use crate::state::{
+    lore_fetch_json, now_unix_secs, resolve_api_url, use_course_catalog, use_game_state,
+    use_srs_deck,
+};
+use wasm_bindgen::closure::Closure;
 
 #[wasm_bindgen(inline_js = "
 export function lore_print_page() {
@@ -64,6 +68,65 @@ fn StudySubHeader(title: &'static str, subtitle: &'static str) -> impl IntoView 
 }
 
 /// Interactive FSRS flashcards review session (`/study/flashcards`).
+/// The plain-language side of a language card, short enough to draw.
+fn picture_word(front: &str, back: &str) -> Option<String> {
+    let foreign = |s: &str| s.chars().any(|c| c.is_alphabetic() && c > '\u{24F}');
+    let word = match (foreign(front), foreign(back)) {
+        (true, false) => back,
+        (false, true) => front,
+        _ => return None,
+    };
+    (word.chars().count() <= 60).then(|| word.to_string())
+}
+
+#[component]
+fn WordArt(word: String) -> impl IntoView {
+    let src = RwSignal::new(None::<String>);
+    let busy = RwSignal::new(false);
+    let alt = word.clone();
+    let word = StoredValue::new(word);
+    let draw = move |redraw: bool| {
+        busy.set(true);
+        let body = serde_json::json!({"word": word.get_value(), "redraw": redraw}).to_string();
+        let cb = Closure::once(move |ok: bool, _status: u16, body: String| {
+            busy.try_set(false);
+            let svg = serde_json::from_str::<serde_json::Value>(&body)
+                .ok()
+                .filter(|_| ok)
+                .and_then(|v| v["svg"].as_str().map(str::to_string));
+            if let Some(svg) = svg {
+                src.try_set(Some(format!(
+                    "data:image/svg+xml;charset=utf-8,{}",
+                    String::from(js_sys::encode_uri_component(&svg))
+                )));
+            }
+        });
+        lore_fetch_json(
+            &resolve_api_url("/api/word-art"),
+            "POST",
+            &body,
+            200_000,
+            &cb,
+        );
+        cb.forget();
+    };
+    draw(false);
+    view! {
+        <div class="word-art" style="text-align:center">
+            {move || src.get().map(|s| view! {
+                <img src=s alt=alt.clone() width="180" height="180" data-testid="word-art"/>
+            })}
+            <button type="button" class="btn btn-ghost" disabled=move || busy.get() on:click=move |_| draw(true)>
+                {move || match (busy.get(), src.with(Option::is_some)) {
+                    (true, _) => "Drawing a picture…",
+                    (false, true) => "Draw it again",
+                    (false, false) => "Draw a picture",
+                }}
+            </button>
+        </div>
+    }
+}
+
 #[component]
 pub fn FlashcardsView() -> impl IntoView {
     let deck = use_srs_deck();
@@ -243,6 +306,7 @@ pub fn FlashcardsView() -> impl IntoView {
                                     <p class="fc-hint">{h}</p>
                                 })}
                                 <div class="voice-tools" data-text=card.back.clone()></div>
+                                {picture_word(&card.front, &card.back).map(|word| view! { <WordArt word=word/> })}
                             </div>
                         })}
                     </div>

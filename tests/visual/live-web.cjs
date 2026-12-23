@@ -14,7 +14,7 @@ if (!base) throw new Error('Provide the URL of the self-hosted Lore instance');
     const {session}=await pair.json();
     const headers={Authorization:'Bearer '+session};
     await page.addInitScript(({host,token})=>{
-      if(location.origin===host)sessionStorage.setItem('lore.session.v1',JSON.stringify({host,token}));
+      if(location.origin===host)localStorage.setItem('lore.session.v1',JSON.stringify({host,token}));
     },{host:base,token:session});
     const settings = await (await page.request.get('/api/ai/providers',{headers,maxRedirects:0})).json();
     const local = settings.providers.find(p => p.kind === 'local_llama');

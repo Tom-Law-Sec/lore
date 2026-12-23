@@ -1,4 +1,4 @@
-// Only the configured Lore origin receives a session. Never persist the pairing key.
+// Only the configured Lore origin receives a session. The session is remembered, the pairing key never.
 (() => {
   const mobile=location.hostname==='tauri.localhost'||location.protocol==='tauri:';
   const address='lore.server_url.v1', slot='lore.session.v1';
@@ -39,7 +39,7 @@
   };
   function unlock(start){
     if(prompt)return;
-    sessionStorage.removeItem(slot);
+    localStorage.removeItem(slot);
     const dialog=prompt=document.createElement('dialog');
     dialog.className='pair-server';
     dialog.innerHTML='<form><small>LORE · PRIVATE SERVER</small><h1>Connect to Lore</h1><label>Server address<input type="url" required placeholder="https://learn.example.org" autocomplete="off"></label><label>Server access key<input type="password" required autocomplete="off" spellcheck="false" placeholder="Paste your server key"></label><p>Use the key from your Lore installation. Only enter it on a server you trust.</p><button>Connect</button><p role="status"></p></form>';
@@ -67,7 +67,7 @@
         base=host;
         if(mobile)localStorage.setItem(address,host);
         token=data.session;
-        sessionStorage.setItem(slot,JSON.stringify({host,token}));
+        localStorage.setItem(slot,JSON.stringify({host,token}));
         dialog.close();dialog.remove();prompt=null;
         if(start)start();else location.reload();
       }catch{status.textContent='Connection failed. Check HTTPS, the server address and your private network.';}
@@ -76,7 +76,7 @@
     document.body.append(dialog);dialog.showModal();
   }
   try{
-    const cached=JSON.parse(sessionStorage.getItem(slot)||'null');
+    const cached=JSON.parse(localStorage.getItem(slot)||'null');
     if(cached?.host===base)token=cached.token;
   }catch{}
   // Ask while the app itself is still downloading, so the two waits overlap.
@@ -89,7 +89,7 @@
   };
   document.addEventListener('click',async e=>{
     if(!e.target.closest('[data-lock-server]'))return;
-    sessionStorage.removeItem(slot);
+    localStorage.removeItem(slot);
     try{await request(base+'/api/logout',{method:'POST',headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(4000)});}finally{location.reload();}
   });
 })();

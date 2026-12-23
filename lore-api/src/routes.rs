@@ -189,6 +189,7 @@ pub fn build_router_with_token(pool: SqlitePool, review_token: Option<String>) -
         )
         .route("/api/newpipe/{id}/{part}", get(crate::newpipe::media))
         .route("/api/speech", post(crate::speech::speech))
+        .route("/api/word-art", post(crate::word_art::draw))
         .route("/api/ai/tutor", post(ai_providers::post_tutor))
         .route("/api/ai/accounts/{id}", post(crate::accounts::handle))
         .route("/api/ai/team", get(crate::team::get).put(crate::team::save))

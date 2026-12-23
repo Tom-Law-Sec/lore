@@ -113,9 +113,11 @@ impl Drop for Scratch {
 }
 pub async fn cli(id: &str, prompt: &str, secs: u64) -> Result<String, String> {
     let bin = binary(id).ok_or("Install the official CLI on the Lore server first.")?;
-    let _slot = SLOTS
-        .try_acquire()
-        .map_err(|_| "Subscription workers are busy. Try again shortly.")?;
+    // Wait for a turn. Failing at once used to abandon a whole course build.
+    let _slot = tokio::time::timeout(Duration::from_secs(secs), SLOTS.acquire())
+        .await
+        .map_err(|_| "Subscription workers are busy. Try again shortly.")?
+        .map_err(|_| "Subscription workers stopped.")?;
     let root = std::env::temp_dir().join(format!(
         "lore-review-{}-{}",
         std::process::id(),
@@ -190,7 +192,7 @@ pub async fn cli(id: &str, prompt: &str, secs: u64) -> Result<String, String> {
         }
         Ok(text)
     };
-    tokio::time::timeout(Duration::from_secs(secs.min(300)), run)
+    tokio::time::timeout(Duration::from_secs(secs.min(600)), run)
         .await
         .map_err(|_| "CLI timed out.")?
         .map_err(str::to_owned)

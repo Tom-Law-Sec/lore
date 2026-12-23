@@ -283,7 +283,14 @@ fn demo_lesson(course: &str, id: String, d: &Demo, position: usize) -> Lesson {
             &d.wrong,
             &d.result_note,
         ),
-        ask(2, &d.change, answer, std::slice::from_ref(&d.other), reason),
+        // The change is meaningless without the program it changes.
+        ask(
+            2,
+            &format!("{}\n\n{}", d.change, d.code),
+            answer,
+            std::slice::from_ref(&d.other),
+            reason,
+        ),
     ];
     let (vid, author, start, end, duration, video_title) = match d.chapter.as_str() {
         "intro" => (
@@ -546,6 +553,10 @@ fn rust_coverage() {
             );
             assert_ne!(d.expected, d.output);
             assert_eq!(l.exercises.len(), 3);
+            let Exercise::MultipleChoice { prompt, .. } = &l.exercises[2] else {
+                panic!()
+            };
+            assert!(prompt.text.ends_with(&d.code), "{}", d.name);
             for e in l.exercises {
                 let Exercise::MultipleChoice {
                     options, correct, ..

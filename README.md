@@ -44,7 +44,7 @@ For ChatGPT or Antigravity, install the official Codex or Antigravity command un
 
 * Check the service with `systemctl --user status lore.service` or `journalctl --user -u lore.service`. Stop it with `systemctl --user disable --now lore.service`. Remove any proxy or Serve mapping separately.
 * Back up `~/.local/share/lore/data` while the service is stopped. Protect `~/.config/lore` and `~/.local/share/lore/accounts` as secrets. Never commit them. Do not mount the home directory or data directory as a web root.
-* Sign out of a session in **AI Providers**. Sessions expire after 24 hours or a server restart. Restarting invalidates all sessions. Rotate a lost key with `(umask 077; openssl rand -hex 32 > ~/.config/lore/access.key.new && mv ~/.config/lore/access.key.new ~/.config/lore/access.key)`, then restart the service.
+* A device stays signed in, so you enter the key once on each. It is forgotten after 90 days without use. Sign a device out in **AI Providers**. A new key signs every device out. Rotate a lost key with `(umask 077; openssl rand -hex 32 > ~/.config/lore/access.key.new && mv ~/.config/lore/access.key.new ~/.config/lore/access.key)`, then restart the service.
 * [What Lore stores and what it sends](PRIVACY.md) lists every outside service. Local course copies remain available on the device. Clear site or application data before giving a device to someone else or connecting it to a different server. Android cloud backup is disabled. Your selected providers may receive prompts, lesson context or submitted answers.
 * The API listens only on loopback. The optional Unix socket is owner-only. Static files and health are public to anyone reaching the host. This is a private, single-learner service. It has no tenant isolation.
 

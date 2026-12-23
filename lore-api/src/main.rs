@@ -25,6 +25,7 @@ mod secret_file;
 mod speech;
 mod teaching;
 mod team;
+mod word_art;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;

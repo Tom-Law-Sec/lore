@@ -1446,7 +1446,10 @@ and nothing may mention the Lore app or Pip.",
             continue;
         }
 
-        if let Err(reason) = crate::teaching::review(level, &lesson) {
+        // A word heuristic must not fail a whole unit, so the last try is kept.
+        if attempt < 2
+            && let Err(reason) = crate::teaching::review(level, &lesson)
+        {
             last_err = format!("REVIEW: {reason}");
             continue;
         }
@@ -1699,8 +1702,8 @@ async fn run_pending(
                 &mut course,
                 u_idx,
                 job_id.as_deref(),
-                0,
-                0,
+                50 + (done_units * 50 / total_units) as u32,
+                (50 / total_units) as u32,
                 None,
             )
             .await;
@@ -1748,7 +1751,7 @@ async fn run_pending(
                                 total_units
                             ),
                             50 + (done_units as u32 * 50 / total_units as u32),
-                            "unit1_ready",
+                            if u_idx == 0 { "error" } else { "unit1_ready" },
                             Some(&msg),
                         )
                         .await;
@@ -1956,20 +1959,41 @@ Return ONLY ONE valid JSON object:\n\
     )
     .await;
     let syl_prompt = format!("{syl_prompt}{advice}");
-    let syl_raw = match call_provider_json(
-        &cfg,
-        api_key.as_deref(),
-        &format!(
-            "{}\n{}",
-            course_design_system_rules(),
-            crate::pedagogy::guidance(&research.teaching)
-        ),
-        vec![("user", syl_prompt)],
-        SYLLABUS_MAX_TOKENS,
-        GEN_TIMEOUT_SECS,
-    )
-    .await
-    {
+    let mut attempt = 0;
+    let syl_reply = loop {
+        let reply = call_provider_json(
+            &cfg,
+            api_key.as_deref(),
+            &format!(
+                "{}\n{}",
+                course_design_system_rules(),
+                crate::pedagogy::guidance(&research.teaching)
+            ),
+            vec![("user", syl_prompt.clone())],
+            SYLLABUS_MAX_TOKENS,
+            GEN_TIMEOUT_SECS,
+        )
+        .await;
+        match reply {
+            // One rate limit or slow answer must not throw away the research.
+            Err(e) if attempt < 2 && is_transient(&e) => {
+                attempt += 1;
+                update_job(
+                    &pool,
+                    &job_id,
+                    "syllabus",
+                    "The model did not answer in time. Asking again…",
+                    30,
+                    "running",
+                    None,
+                )
+                .await;
+                tokio::time::sleep(Duration::from_secs(20 * attempt)).await;
+            }
+            other => break other,
+        }
+    };
+    let syl_raw = match syl_reply {
         Ok(r) => r,
         Err(e) => {
             update_job(
@@ -2175,7 +2199,12 @@ Return ONLY ONE valid JSON object:\n\
         } else {
             err
         };
-        course.units[0].status = UnitStatus::Error;
+        // No worker will reach the later units, so offer them for retry too.
+        for u in &mut course.units {
+            if u.status != UnitStatus::Ready {
+                u.status = UnitStatus::Error;
+            }
+        }
         save_course_row(&pool, &course, Some(&msg)).await;
         update_job(
             &pool,
@@ -2414,12 +2443,28 @@ pub async fn post_generate_course(
     }
 
     let now = now_unix_secs();
+    // A second tap while the first build is still on its way to unit 1 rejoins it.
+    let slug = slugify_topic(&req.topic);
+    let running: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, course_id FROM course_jobs WHERE status='running'")
+            .fetch_all(&state.pool)
+            .await
+            .unwrap_or_default();
+    if let Some((job_id, course_id)) = running
+        .into_iter()
+        .find(|(_, c)| c.rsplit_once('-').is_some_and(|(s, _)| s == slug))
+    {
+        return Ok((
+            StatusCode::ACCEPTED,
+            Json(GenerateCourseAccepted { job_id, course_id }),
+        ));
+    }
     // Enrolling twice must never overwrite another course or reuse its progress.
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let course_id = format!("{}-{nonce:x}", slugify_topic(&req.topic));
+    let course_id = format!("{slug}-{nonce:x}");
     let job_id = format!("job-{course_id}-{now}");
 
     sqlx::query(

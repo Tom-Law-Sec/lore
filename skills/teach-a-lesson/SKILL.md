@@ -30,6 +30,7 @@ Use a consistent voice and a direct example of the exact concept being taught. I
 
 - Build each wrong option from a mistake a learner would really make at this point. In the feedback, say what that mistake was.
 - Keep options alike in length, detail and grammar. The right answer must not be the longest or the only precise one.
+- Every question must stand alone. The learner sees only the question and its options, so put the code, sentence, values or situation it refers to inside the question. Never write “it”, “the program” or a variable name without showing where it comes from. For code, add the whole short program after a blank line.
 - Ask one thing at a time. Leave out “all of the above”, “none of the above” and trick wording. Never show the answer in the question.
 - When earlier teaching is supplied, recap one idea from it in a sentence and let one question use that idea. Recall after a gap makes it last.
 

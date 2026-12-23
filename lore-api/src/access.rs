@@ -1,4 +1,5 @@
 //! Single-learner access. The long-lived pairing key never goes into a URL or browser storage.
+use crate::secret_file::{self, Secrets};
 use axum::{
     Json, Router,
     extract::{Request, State},
@@ -7,10 +8,11 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
+use sha2::{Digest, Sha256};
 use std::{
-    collections::VecDeque,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::{SystemTime, UNIX_EPOCH},
 };
 use subtle::ConstantTimeEq;
 use tower_http::cors::CorsLayer;
@@ -18,7 +20,90 @@ use tower_http::cors::CorsLayer;
 struct Access {
     key: String,
     origins: Vec<HeaderValue>,
-    sessions: Mutex<VecDeque<(String, Instant)>>,
+    sessions: Sessions,
+}
+
+/// Signed-in devices, kept across restarts so the key is typed once per device.
+/// Only token hashes are stored, in an owner-only file beside the key.
+struct Sessions {
+    path: PathBuf,
+    map: Mutex<Secrets>,
+}
+/// A device stays signed in this long after it was last used.
+const SESSION_SECS: u64 = 90 * 86_400;
+const MAX_DEVICES: usize = 32;
+/// Entry holding the key's hash, so that rotating the key signs every device out.
+const KEY_ENTRY: &str = "key";
+
+fn hash(value: &str) -> String {
+    hex::encode(Sha256::digest(value))
+}
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+fn expiry(value: &str) -> u64 {
+    value.parse().unwrap_or(0)
+}
+
+impl Sessions {
+    fn load(path: PathBuf, key: &str) -> Self {
+        let mut map = secret_file::load(&path).unwrap_or_else(|e| {
+            eprintln!("sessions: {e}");
+            Secrets::new()
+        });
+        if map.get(KEY_ENTRY) != Some(&hash(key)) {
+            map = Secrets::from([(KEY_ENTRY.into(), hash(key))]);
+        }
+        Self {
+            path,
+            map: Mutex::new(map),
+        }
+    }
+
+    fn save(&self, map: &Secrets) {
+        if let Err(e) = secret_file::save(&self.path, map) {
+            eprintln!("sessions: {e}");
+        }
+    }
+
+    fn add(&self, token: &str, now: u64) {
+        let mut map = self.map.lock().unwrap();
+        map.retain(|k, v| k == KEY_ENTRY || expiry(v) > now);
+        while map.len() > MAX_DEVICES {
+            let oldest = map
+                .iter()
+                .filter(|(k, _)| *k != KEY_ENTRY)
+                .min_by_key(|(_, v)| expiry(v))
+                .map(|(k, _)| k.clone());
+            let Some(oldest) = oldest else { break };
+            map.remove(&oldest);
+        }
+        map.insert(hash(token), (now + SESSION_SECS).to_string());
+        self.save(&map);
+    }
+
+    /// Whether the token is signed in. Use pushes its expiry back, saved weekly.
+    fn check(&self, token: &str, now: u64) -> bool {
+        let mut map = self.map.lock().unwrap();
+        let id = hash(token);
+        let Some(until) = map.get(&id).map(|v| expiry(v)).filter(|t| *t > now) else {
+            return false;
+        };
+        if until < now + SESSION_SECS - 7 * 86_400 {
+            map.insert(id, (now + SESSION_SECS).to_string());
+            self.save(&map);
+        }
+        true
+    }
+
+    fn remove(&self, token: &str) {
+        let mut map = self.map.lock().unwrap();
+        if map.remove(&hash(token)).is_some() {
+            self.save(&map);
+        }
+    }
 }
 fn matches_key(a: &str, b: &str) -> bool {
     a.as_bytes().ct_eq(b.as_bytes()).into()
@@ -43,11 +128,7 @@ async fn pair(State(state): State<Arc<Access>>, req: Request) -> Response {
     for b in bytes {
         write!(token, "{b:02x}").unwrap();
     }
-    let mut sessions = state.sessions.lock().unwrap();
-    if sessions.len() >= 32 {
-        sessions.pop_front();
-    }
-    sessions.push_back((token.clone(), Instant::now()));
+    state.sessions.add(&token, now());
     Json(serde_json::json!({"session":token})).into_response()
 }
 async fn guard(State(state): State<Arc<Access>>, req: Request, next: Next) -> Response {
@@ -62,17 +143,11 @@ async fn guard(State(state): State<Arc<Access>>, req: Request, next: Next) -> Re
     let api = path != "/health";
     if api && path != "/api/session" {
         let presented = bearer(&req);
-        let allowed = {
-            let mut sessions = state.sessions.lock().unwrap();
-            sessions.retain(|(_, t)| t.elapsed() < Duration::from_secs(86400));
-            let valid = sessions.iter().any(|(s, _)| matches_key(s, presented));
-            if valid && path == "/api/logout" {
-                sessions.retain(|(s, _)| s != presented);
-            }
-            valid
-        };
-        if !allowed {
+        if !state.sessions.check(presented, now()) {
             return StatusCode::UNAUTHORIZED.into_response();
+        }
+        if path == "/api/logout" {
+            state.sessions.remove(presented);
         }
     }
     let mut response = next.run(req).await;
@@ -130,6 +205,7 @@ pub fn protect(app: Router, addr: std::net::SocketAddr) -> Router {
         "Use loopback behind an HTTPS reverse proxy"
     );
     let path = std::env::var_os("LORE_KEY_FILE").expect("Set LORE_KEY_FILE using install.sh");
+    let store = Path::new(&path).with_file_name("sessions.json");
     let file = std::fs::File::open(path).expect("Open Lore access key");
     #[cfg(unix)]
     {
@@ -180,13 +256,32 @@ pub fn protect(app: Router, addr: std::net::SocketAddr) -> Router {
             axum::http::Method::HEAD,
         ])
         .expose_headers([header::CONTENT_RANGE, header::ACCEPT_RANGES]);
+    let sessions = Sessions::load(store, &key);
     let state = Arc::new(Access {
         key,
         origins,
-        sessions: Mutex::default(),
+        sessions,
     });
     app.route("/api/session", post(pair).with_state(state.clone()))
         .route("/api/logout", post(|| async { StatusCode::NO_CONTENT }))
         .layer(middleware::from_fn_with_state(state, guard))
         .layer(cors)
+}
+
+#[test]
+fn devices_stay_signed_in_until_logout_expiry_or_a_new_key() {
+    let path = std::env::temp_dir().join(format!("lore-sessions-{}.json", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let t = 1_800_000_000;
+    Sessions::load(path.clone(), "k1").add("phone", t);
+    let restarted = Sessions::load(path.clone(), "k1");
+    assert!(restarted.check("phone", t + 80 * 86_400));
+    assert!(restarted.check("phone", t + 160 * 86_400), "use renews it");
+    assert!(!restarted.check("phone", t + 300 * 86_400), "idle expires");
+    assert!(!std::fs::read_to_string(&path).unwrap().contains("phone"));
+    restarted.remove("phone");
+    assert!(!restarted.check("phone", t));
+    restarted.add("phone", t);
+    assert!(!Sessions::load(path.clone(), "k2").check("phone", t));
+    std::fs::remove_file(path).unwrap();
 }

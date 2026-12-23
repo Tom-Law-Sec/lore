@@ -849,6 +849,9 @@ pub(crate) fn is_transient(error: &str) -> bool {
         .iter()
         .any(|code| error.contains(&format!("returned HTTP {code}")))
         || error.starts_with("could not reach")
+        || ["CLI timed out", "workers are busy", "Local AI is busy"]
+            .iter()
+            .any(|m| error.contains(m))
 }
 
 /// `POST /api/ai/refine` — refines any user-typed topic via the REAL active AI provider.
@@ -1941,7 +1944,10 @@ const TUTOR_SKILL: &str = include_str!("../../skills/tutor-a-learner/SKILL.md");
 
 fn with_teaching_skill(prompt: &str) -> std::borrow::Cow<'_, str> {
     const SKILL: &str = include_str!("../../skills/teach-a-lesson/SKILL.md");
-    if prompt == "You are a health check." || prompt.contains(SKILL) || prompt.contains(TUTOR_SKILL)
+    if prompt == "You are a health check."
+        || prompt == crate::word_art::STYLE
+        || prompt.contains(SKILL)
+        || prompt.contains(TUTOR_SKILL)
     {
         return prompt.into();
     }
