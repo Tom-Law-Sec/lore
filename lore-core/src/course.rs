@@ -642,6 +642,30 @@ pub fn pronunciation_for(explicit: Option<&str>, text: &str) -> Option<String> {
     japanese_romaji(text).map(str::to_string)
 }
 
+/// Whether a flashcard may show the reading before the flip: it must read the
+/// front (another script, with a Latin answer) without being the answer itself.
+pub fn reading_before_flip(front: &str, back: &str, reading: &str) -> bool {
+    let foreign = |s: &str| s.chars().any(|c| c.is_alphabetic() && c > '\u{24F}');
+    foreign(front) && !foreign(back) && !back.trim().eq_ignore_ascii_case(reading.trim())
+}
+
+#[test]
+fn readings_show_up_front_unless_they_answer_the_card() {
+    assert!(reading_before_flip("こんにちは", "hello", "konnichiwa"));
+    assert!(reading_before_flip("Привет", "hi", "privet"));
+    assert!(!reading_before_flip("あ", "a", "a"));
+    assert!(!reading_before_flip(
+        "How do you say hello?",
+        "こんにちは",
+        "konnichiwa"
+    ));
+    assert!(!reading_before_flip(
+        "次のうち挨拶は？",
+        "こんにちは",
+        "konnichiwa"
+    ));
+}
+
 /// Phonetic Latin (romaji) pronunciation for Japanese kana/kanji strings in the
 /// seed course and study book. Returns the pronunciation (NOT the English
 /// translation), or `None` for non-Japanese / already-Latin text.

@@ -17,8 +17,8 @@ test.describe('Phase 4 Study & FSRS', () => {
     await page.waitForSelector('[data-testid="fc-due-count"]', { timeout: 30_000 });
 
     await expect(page.getByTestId('fc-due-count')).toHaveText('10 due');
-    // The reading can be the answer, so it stays hidden until the flip.
-    await expect(page.getByTestId('fc-reading')).toHaveCount(0);
+    // Romaji of the Japanese front is a reading aid, not the English answer.
+    await expect(page.getByTestId('fc-reading')).toHaveText('konnichiwa');
     await page.getByTestId('fc-source-toggle').click();
     await expect(page.getByTestId('fc-source-box')).toBeVisible();
 

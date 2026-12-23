@@ -11,7 +11,7 @@ use leptos::prelude::*;
 use lore_core::{
     ReviewRating, SourceCitation, cards_for_completed_lesson, due_cards, generate_audio_recap,
     generate_cheat_sheet, generate_mind_map, lesson_topic_for_card, pronunciation_for,
-    schedule_review, seed_sources,
+    reading_before_flip, schedule_review, seed_sources,
 };
 use wasm_bindgen::prelude::*;
 
@@ -207,6 +207,9 @@ pub fn FlashcardsView() -> impl IntoView {
 
                 let source = find_source(&card.source_id);
                 let reading = pronunciation_for(card.pronunciation.as_deref(), &card.front);
+                let early = reading
+                    .as_deref()
+                    .is_some_and(|r| reading_before_flip(&card.front, &card.back, r));
                 let cid_again = card.card_id.clone();
                 let cid_hard = card.card_id.clone();
                 let cid_good = card.card_id.clone();
@@ -225,11 +228,15 @@ pub fn FlashcardsView() -> impl IntoView {
                     <div class="fc-card" data-testid="fc-card">
                         <p class="fc-front">{card.front.clone()}</p>
                         <div class="voice-tools" data-mode="practice" data-course=catalog.get().active_course().title.clone() data-text=card.front.clone()></div>
-                        // The reading and hint can hold the answer, so they wait for the flip.
+                        // Kept for after the flip when it would give the answer away.
+                        {reading.clone().filter(|_| early).map(|r| view! {
+                            <p class="fc-reading" data-testid="fc-reading">{r}</p>
+                        })}
+                        // The hint can hold the answer too, so it always waits.
                         {move || flipped.get().then(|| view! {
                             <div class="fc-answer" data-testid="fc-answer">
                                 <p class="fc-back">{card.back.clone()}</p>
-                                {reading.clone().map(|r| view! {
+                                {reading.clone().filter(|_| !early).map(|r| view! {
                                     <p class="fc-reading" data-testid="fc-reading">{r}</p>
                                 })}
                                 {card.hint.clone().filter(|h| reading.as_deref() != Some(h.as_str())).map(|h| view! {

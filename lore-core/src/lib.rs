@@ -25,7 +25,8 @@ pub use ai::{
 pub use course::{
     Course, CourseLibraryItem, Evidence, Lesson, PracticalFeedback, PracticalSubmission,
     PracticalTask, TeachCard, Unit, UnitStatus, build_custom_course, course, course_badge,
-    is_japanese_course, japanese_romaji, pronunciation_for, starter_cards_for_course,
+    is_japanese_course, japanese_romaji, pronunciation_for, reading_before_flip,
+    starter_cards_for_course,
 };
 pub use diagrams::{
     DiagramKind, DiagramNode, DiagramStep, DynamicBar, DynamicGraphSpec, DynamicVector,
