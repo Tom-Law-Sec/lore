@@ -38,6 +38,17 @@ struct Open {
     reviews: Vec<Review>,
 }
 
+/// Any app on the phone can start Lore with a path of its own, so only the
+/// screens the widgets link to are followed.
+fn widget_screen(path: &str) -> bool {
+    matches!(
+        path,
+        "/" | "/study" | "/study/flashcards" | "/new-course" | "/pip"
+    ) || path.strip_prefix("/lesson/").is_some_and(|id| {
+        !id.is_empty() && id.chars().all(|c| c.is_alphanumeric() || "-_.".contains(c))
+    })
+}
+
 #[component]
 pub fn WidgetLink() -> impl IntoView {
     let catalog = use_course_catalog();
@@ -72,11 +83,35 @@ pub fn WidgetLink() -> impl IntoView {
         if catalog.with_untracked(|c| c.courses.iter().any(|x| x.id == open.course)) {
             catalog.update(|c| c.active_course_id = open.course.clone());
         }
-        if open.path.starts_with('/') {
+        if widget_screen(&open.path) {
             navigate(&open.path, Default::default());
         }
     });
     lore_widgets_listen(&handler);
     // The app has one of these for as long as it runs.
     handler.forget();
+}
+
+#[test]
+fn only_widget_screens_are_followed() {
+    for ok in [
+        "/",
+        "/study/flashcards",
+        "/lesson/1.1",
+        "/lesson/rust-u1_l2",
+    ] {
+        assert!(widget_screen(ok), "{ok}");
+    }
+    for bad in [
+        "",
+        "//evil.example",
+        "/\\evil.example",
+        "/me",
+        "/lesson/",
+        "/lesson/a/b",
+        "/lesson/a?x=1",
+        "https://evil.example",
+    ] {
+        assert!(!widget_screen(bad), "{bad}");
+    }
 }
