@@ -4,6 +4,8 @@
 //! with 6 variants, each with a serde JSON payload and a pure grader
 //! ([`grade`]). The FSRS scheduler lands in Phase 4.
 
+mod paging;
+pub use paging::{is_language_course, pages};
 mod ai;
 mod course;
 mod diagrams;

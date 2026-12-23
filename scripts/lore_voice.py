@@ -75,7 +75,7 @@ def comparable(text, lang):
     return clean
 
 
-def recognize(samples, lang, text):
+def recognize(samples, lang, text, free=False):
     quiet = {"tip": "Too quiet or short. Check the microphone and try again."}
     if len(samples) < 2000:
         return quiet
@@ -87,7 +87,7 @@ def recognize(samples, lang, text):
         return quiet
     samples *= min(8., .9 / max(.001, float(np.max(np.abs(samples)))))
     # Do not prime Whisper with the target. Tight VAD can swallow a single mora.
-    short = len(comparable(text, lang)) <= 3
+    short = not free and len(comparable(text, lang)) <= 3
     segments, _ = recognizer.transcribe(samples, language=lang, beam_size=5,
         temperature=0, condition_on_previous_text=False, word_timestamps=True,
         vad_filter=not short, vad_parameters={"min_speech_duration_ms": 80, "speech_pad_ms": 280})
@@ -97,7 +97,7 @@ def recognize(samples, lang, text):
         return {"tip": "I couldn't hear that clearly. Try again in a quieter place."}
     weak = next((w.word.strip() for s in parts for w in (s.words or [])
                  if w.probability < .25 and normalize(w.word)), None)
-    if weak:
+    if weak and not free:
         return {"tip": f"I’m unsure about “{weak}”. Try once more at a steady pace."}
     target, actual = comparable(text, lang), comparable(heard, lang)
     result = {"heard": heard, "match": target == actual}
@@ -150,7 +150,9 @@ def practice(req):
         if len(raw) > RATE * 2 * 15:
             raise ValueError()
         samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
-        result = recognize(samples, lang, text)
+        result = recognize(samples, lang, text, bool(req.get("free")))
+        if req.get("free"):
+            return {"heard": result.get("heard", ""), "tip": result.get("tip", "")}
         if not result.get("match"):
             return result
         if lang in DEVICE:

@@ -452,7 +452,7 @@ export async function seedJapaneseCourse(page: Page) {
  */
 export async function passTeachStage(page: Page) {
   const btn = page.getByTestId('teach-start-quiz');
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 60; i++) {
     if (await btn.isVisible().catch(() => false)) {
       await btn.click();
       await page.waitForTimeout(80);

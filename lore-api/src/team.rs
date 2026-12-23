@@ -112,9 +112,18 @@ impl Drop for Scratch {
     }
 }
 pub async fn cli(id: &str, prompt: &str, secs: u64) -> Result<String, String> {
+    cli_on(&SLOTS, id, prompt, secs).await
+}
+/// A live caller passes its own slots, so a course build never keeps them waiting.
+pub async fn cli_on(
+    slots: &tokio::sync::Semaphore,
+    id: &str,
+    prompt: &str,
+    secs: u64,
+) -> Result<String, String> {
     let bin = binary(id).ok_or("Install the official CLI on the Lore server first.")?;
     // Wait for a turn. Failing at once used to abandon a whole course build.
-    let _slot = tokio::time::timeout(Duration::from_secs(secs), SLOTS.acquire())
+    let _slot = tokio::time::timeout(Duration::from_secs(secs), slots.acquire())
         .await
         .map_err(|_| "Subscription workers are busy. Try again shortly.")?
         .map_err(|_| "Subscription workers stopped.")?;

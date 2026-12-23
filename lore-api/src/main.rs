@@ -7,6 +7,7 @@
 mod access;
 mod accounts;
 mod ai_providers;
+mod call;
 mod cloud_storage;
 mod course_gen;
 mod db;

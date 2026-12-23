@@ -227,8 +227,20 @@ pub fn LessonPlayer() -> impl IntoView {
             .flat_map(|e| e.sources.clone())
             .collect::<Vec<_>>(),
     );
-    let teach_cards = StoredValue::new(lesson.teach_cards);
-    let teach_count = usize::from(teach_cards.with_value(|v| !v.is_empty()));
+    // Languages get one item per page. Code and theory keep the single page.
+    let paged = course_stored.with_value(lore_core::is_language_course);
+    let call_course = course_stored.with_value(|c| format!("{} {}", c.topic, c.title));
+    let teach_cards = StoredValue::new(if paged {
+        lore_core::pages(&lesson.teach_cards)
+    } else {
+        lesson.teach_cards.into_iter().enumerate().collect()
+    });
+    let teach_count = if paged {
+        teach_cards.with_value(Vec::len)
+    } else {
+        usize::from(teach_cards.with_value(|v| !v.is_empty()))
+    };
+    let call_course = StoredValue::new(call_course);
     let lesson_goal = StoredValue::new(lesson.objective.clone());
     let exercises = StoredValue::new(lesson.exercises);
     let total = exercises.with_value(|es| es.len());
@@ -283,9 +295,9 @@ pub fn LessonPlayer() -> impl IntoView {
                 .map(|c| {
                     format!(
                         "{} — {} {}",
-                        c.title,
-                        c.explanation,
-                        c.example_code_or_phrase.as_deref().unwrap_or("")
+                        c.1.title,
+                        c.1.explanation,
+                        c.1.example_code_or_phrase.as_deref().unwrap_or("")
                     )
                 })
                 .collect::<Vec<_>>()
@@ -566,7 +578,7 @@ pub fn LessonPlayer() -> impl IntoView {
             let show_stages = teach_count > 0 || has_practical;
 
             view! {
-                <div class="lesson-app" data-testid="lesson-player">
+                <div class=if paged {"lesson-app lesson-paged"} else {"lesson-app lesson-code"} data-testid="lesson-player">
                     <header class="lesson-header">
                         <a
                             href=if practice{"/study"}else{"/"}
@@ -648,13 +660,16 @@ pub fn LessonPlayer() -> impl IntoView {
 
                     <main class="lesson-main">
                         {move || match main_mode.get() {
-                            (0, _) => {
-                                let pages=teach_cards.get_value();
+                            (0, page) => {
+                                let mut pages=teach_cards.get_value();
                                 let count=pages.len();
+                                if paged {
+                                    pages=pages.into_iter().skip(page).take(1).collect();
+                                }
                                 let endpoint=resolve_api_url("/api/review/practical");
                                 view!{
                                     <article class="lecture" data-testid="lesson-teach" data-run=endpoint data-file=practical.with_value(|p|p.as_ref().map(|t|t.filename.clone()).unwrap_or_default())>
-                                        {pages.into_iter().enumerate().map(|(i,card): (usize,TeachCard)|{
+                                        {pages.into_iter().map(|(i,card): (usize,TeachCard)|{
                                             let video_open=RwSignal::new(false);
                                 let piped_url = storage_settings.get_untracked().piped_instance_url;
                                 let piped_opt = if piped_url.trim().is_empty() {
@@ -664,7 +679,7 @@ pub fn LessonPlayer() -> impl IntoView {
                                 };
                                 view! {
                                     <section class="teach-stage">
-                                        {if i==0 {view!{
+                                        {if i==0 && !paged {view!{
                                             <p class="lesson-eyebrow">{format!("Learn · {count} sections")}</p>
                                             <h1 class="lesson-heading">{card.title.clone()}</h1>
                                             <p class="lecture-goal">{lesson_goal.get_value()}</p>
@@ -672,6 +687,7 @@ pub fn LessonPlayer() -> impl IntoView {
                                             view!{<h2 class="lesson-heading">{card.title.clone()}</h2>}.into_any()
                                         }}
 
+                                        {(!card.explanation.is_empty()).then(|| view! {
                                         <div class="lesson-prompt-row">
                                             <button
                                                 type="button"
@@ -688,16 +704,31 @@ pub fn LessonPlayer() -> impl IntoView {
                                                 <div class="voice-tools" data-text=card.explanation.clone()></div>
                                             </div>
                                         </div>
+                                        })}
 
-                                        {card.example_code_or_phrase.map(|ex_block| view! {
+                                        {card.example_code_or_phrase.clone().map(|ex_block| view! {
                                             <div class="teach-example-card">
                                                 <span class="onboard-label">{if card.title.eq_ignore_ascii_case("What the program prints") {"OUTPUT"} else if ex_block.contains("fn main(") {"RUST CODE"} else {"WORKED EXAMPLE"}}</span>
-                                                <pre class="teach-example-pre">{ex_block.clone()}</pre>
+                                                {
+                                                    // A phrase page shows the phrase large and its reading small.
+                                                    let cut = if paged {
+                                                        ex_block.find(" (").or_else(|| ex_block.find(" — ")).unwrap_or(ex_block.len())
+                                                    } else {
+                                                        ex_block.len()
+                                                    };
+                                                    let (phrase, gloss) = ex_block.split_at(cut);
+                                                    view! {
+                                                        <pre class="teach-example-pre">{phrase.to_string()}</pre>
+                                                        {(!gloss.is_empty()).then(|| view! { <p class="teach-example-gloss">{gloss.trim().to_string()}</p> })}
+                                                    }
+                                                }
                                                 <div class="voice-tools" data-mode="example" data-intro=if intro {"true"}else{"false"} data-level=course_stored.with_value(|c|c.level.clone()) data-text=ex_block data-course=course_stored.with_value(|c|format!("{} {}",c.topic,c.title)) data-lesson=card.title.clone()></div>
                                             </div>
                                         })}
 
-                                        <super::practice::SaveSection id=super::practice::key(&lesson_id_stored.get_value(),i)/>
+                                        {(!paged || card.example_code_or_phrase.is_none()).then(|| view! {
+                                            <super::practice::SaveSection id=super::practice::key(&lesson_id_stored.get_value(),i)/>
+                                        })}
                                         {(!card.key_points.is_empty()).then(|| view! {
                                             <div class="teach-points-card">
                                                 <span class="onboard-label">"KEY TAKEAWAYS"</span>
@@ -908,6 +939,11 @@ pub fn LessonPlayer() -> impl IntoView {
                             let is_last = card_idx + 1 >= teach_count;
                             view! {
                                 <footer class="lesson-footer">
+                                    {(paged && is_last).then(|| view! {
+                                        <button type="button" class="btn btn-ghost" data-call=call_course.get_value() data-level=course_stored.with_value(|c| c.level.clone()) data-topic=lesson_goal.get_value()>
+                                            "Call Pip and talk it through"
+                                        </button>
+                                    })}
                                     <button
                                         type="button"
                                         class="btn btn-amber lesson-check-btn"

@@ -10,6 +10,8 @@ pub struct Request {
     lang: String,
     audio: Option<String>,
     slow: Option<bool>,
+    /// Transcribe what was said, with no phrase to compare against.
+    free: Option<bool>,
 }
 pub async fn speech(
     Json(req): Json<Request>,
@@ -36,7 +38,7 @@ pub async fn speech(
     let reply=reqwest::Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(90)).build().map_err(|_|StatusCode::INTERNAL_SERVER_ERROR)?
         .post("http://127.0.0.1:18879/practice")
-        .json(&json!({"text":req.text,"lang":req.lang,"audio":req.audio,"slow":req.slow.unwrap_or(false)}))
+        .json(&json!({"text":req.text,"lang":req.lang,"audio":req.audio,"slow":req.slow.unwrap_or(false),"free":req.free.unwrap_or(false)}))
         .send().await.map_err(|_|StatusCode::BAD_GATEWAY)?;
     if !reply.status().is_success() {
         return Err(StatusCode::BAD_GATEWAY);

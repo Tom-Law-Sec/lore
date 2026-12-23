@@ -1946,6 +1946,7 @@ fn with_teaching_skill(prompt: &str) -> std::borrow::Cow<'_, str> {
     const SKILL: &str = include_str!("../../skills/teach-a-lesson/SKILL.md");
     if prompt == "You are a health check."
         || prompt == crate::word_art::STYLE
+        || prompt == crate::call::PERSONA
         || prompt.contains(SKILL)
         || prompt.contains(TUTOR_SKILL)
     {

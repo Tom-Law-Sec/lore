@@ -16,7 +16,7 @@
  * every cache that is not the current PRECACHE/RUNTIME pair.
  */
 
-const VERSION = 'lore-v37';
+const VERSION = 'lore-v39';
 const PRECACHE = `${VERSION}-precache`;
 const RUNTIME = `${VERSION}-runtime`;
 

@@ -1137,3 +1137,19 @@
 
 .mc-option .phrase-main, .practical-instructions {white-space:pre-line;overflow-wrap:anywhere}
 .quiz-program {max-width:100%;margin-block:12px;padding:14px;background:#15273d;color:#eff8ff;border:1px solid var(--line);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Language lessons: one item per screen, sized to fit without scrolling. */
+.lesson-paged .lesson-main { display: flex; flex-direction: column; justify-content: safe center; }
+.lesson-paged .lesson-pip-wrap, .lesson-paged .lesson-pip-wrap .pip { width: 52px; height: 52px; }
+.lesson-paged .lecture { gap: var(--space-3); }
+.lesson-paged .teach-example-pre { font: 800 clamp(24px, 7.5vw, 40px)/1.35 'Noto Sans JP', Nunito, sans-serif; text-align: center; background: transparent; color: var(--ink); }
+.lesson-paged .voice-tools select, .lesson-paged .voice-tools small, .lesson-paged .voice-tools section, .lesson-paged .voice-tools details, .lesson-paged .teach-example-card details { display: none; }
+.lesson-paged .teach-video-why, .lesson-paged .lecture-goal { display: none; }
+
+/* Code lessons: keep program and output lines whole, and scroll to see them. */
+.lesson-code .teach-example-pre, .lesson-code .lecture .teach-example-pre, .lesson-code .quiz-program {
+  white-space: pre; overflow-wrap: normal; overflow: auto; max-height: none; flex-shrink: 0;
+}
+.teach-example-gloss { margin: 0; text-align: center; font-weight: 700; opacity: .75; }
+.voice-quiet select, .voice-quiet small { display: none; }
+.lesson-code .lab-screen pre, .lesson-code .lab-result { white-space: pre; overflow-wrap: normal; overflow: auto; }

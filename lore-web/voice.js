@@ -148,6 +148,7 @@
   }
   let current;
   const mounted = new Map();
+  window.loreVoice={request,pcm,detect,names,device};
   function detect(text, course) {
     if (/[ぁ-ヿ]/u.test(text) && /japanese|hiragana|日本語/i.test(course))return 'ja';
     const hint = Object.keys(names).find(k=>course.toLowerCase().includes(names[k].toLowerCase()));
@@ -211,6 +212,8 @@
     const lab=mode==='lab';
     const practice=lab || mode==='practice' || (mode==='example' && (lang!=='en'||/english/i.test(course)));
     if (mode==='example' && !practice) return;
+    // An English question keeps Listen, without the language picker taking up room.
+    if (!mode && lang==='en') el.classList.add('voice-quiet');
     const add=(tag,label='')=>{
       const node=document.createElement(tag);
       node.textContent=label;
@@ -285,7 +288,9 @@
       cleanup();
       status.textContent=msg;
     }
-    const phrase=()=> (field?field.value:text).trim();
+    // In "こんにちは (konnichiwa) — hello" only the first part is said aloud.
+    const native=t=>mode==='example' && lang!=='en' ? t.replace(/\s*[(（][^)）]*[a-zāīūēō][^)）]*[)）]/giu,'').split(/\s+[—–=:-]\s+|\s*\/\s+/)[0]||t : t;
+    const phrase=()=> native((field?field.value:text).trim()).trim();
     async function play(slower,source=phrase()) {
       const signal=begin();
       stop.hidden=false;
@@ -333,6 +338,12 @@
     }
     if(!record) return;
     cancel.onclick=()=>done(session.signal,'Discarded.');
+    // Lessons use the full-screen speaking card. The labs keep the recorder.
+    if(mode==='example' && !device[lang] && window.loreSpeak) {
+      record.textContent='Say it';
+      record.onclick=()=>window.loreSpeak({text:phrase(),lang:select.value});
+      cancel.remove();
+    }
     if(mode==='example' && (intro || syllables)) {
       drill(el,syllables?kana(text):text,play);
     } else if(practice && mode!=='practice') {
@@ -412,7 +423,7 @@
       select.addEventListener('change',()=>{history.length=0;thread.replaceChildren();});
       dictated=text=>{answer.value=text;answer.focus();};
     }
-    record.onclick=async()=>{
+    if(record.textContent!=='Say it') record.onclick=async()=>{
       if(recorder?.state==='recording') {
         record.disabled=true;
         clearTimeout(timer);

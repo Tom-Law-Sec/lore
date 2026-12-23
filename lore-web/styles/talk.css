@@ -1,0 +1,21 @@
+.talk { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px; padding: 56px 20px 24px; overflow-y: auto; background: var(--bg, #fff); color: var(--ink); text-align: center; }
+.talk button, .talk select { font: inherit; font-weight: 800; border-radius: 14px; border: 2px solid var(--line, #d8dee6); background: transparent; color: inherit; min-height: 44px; padding: 8px 16px; cursor: pointer; }
+.talk-close { position: absolute; top: max(10px, env(safe-area-inset-top)); right: 12px; }
+.talk .talk-main { width: min(100%, 320px); min-height: 60px; background: #58cc02; border-color: #46a302; color: #fff; font-size: 18px; border-bottom-width: 5px; }
+.talk .talk-main:disabled { opacity: .5; }
+.talk-label { margin: 0; font-size: 13px; opacity: .75; }
+.talk-phrase { margin: 0; font-size: clamp(30px, 9vw, 48px); overflow-wrap: anywhere; }
+.talk-title { margin: 0; }
+.talk-row { display: flex; gap: 10px; }
+.talk-bars { display: flex; align-items: center; justify-content: center; gap: 8px; height: 68px; flex-shrink: 0; }
+.talk-bars i { width: 10px; height: 8px; border-radius: 6px; background: var(--line, #d8dee6); transition: height .08s; }
+.talk-bars.live i { background: #1cb0f6; }
+.talk-status { margin: 0; min-height: 1.4em; font-weight: 700; }
+.talk-said { margin: 0; font-size: 24px; font-weight: 800; }
+.talk-meaning, .talk-yours { margin: 6px 0 0; font-size: 14px; opacity: .8; }
+.talk-party { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: color-mix(in srgb, var(--bg, #fff) 90%, transparent); font-size: 28px; overflow: hidden; }
+.talk-tick { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; background: #58cc02; color: #fff; font-size: 56px; animation: talk-pop .4s cubic-bezier(.2,1.6,.4,1); }
+.talk-party b { position: absolute; top: -12px; width: 9px; height: 14px; border-radius: 2px; animation: talk-fall 1.4s ease-in forwards; }
+@keyframes talk-pop { from { transform: scale(0); } }
+@keyframes talk-fall { to { transform: translateY(105vh) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) { .talk-party b { display: none; } .talk-tick { animation: none; } }
