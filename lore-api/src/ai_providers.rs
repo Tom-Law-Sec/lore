@@ -130,6 +130,25 @@ pub(crate) async fn load_settings_from_db(
     Ok(settings)
 }
 
+/// The local model's own settings, whichever provider is active.
+pub(crate) async fn load_local_provider(
+    pool: &SqlitePool,
+) -> Result<(AiProviderPublicConfig, Option<String>), String> {
+    let settings = load_settings_from_db(pool)
+        .await
+        .map_err(|e| format!("database error loading AI settings: {e}"))?;
+    let cfg = settings
+        .providers
+        .into_iter()
+        .find(|p| p.kind == lore_core::AiProviderKind::LocalLlama)
+        .ok_or("No local model is set up.")?;
+    let key = load_secrets()
+        .get(cfg.kind.id())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    Ok((cfg, key))
+}
+
 /// Load the currently active AI provider config plus its optional `chmod 600` API key.
 pub(crate) async fn load_active_provider(
     pool: &SqlitePool,

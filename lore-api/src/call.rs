@@ -15,7 +15,7 @@ pub struct Request {
     course: String,
     topic: String,
     level: String,
-    /// "codex", "agy", or anything else for the active provider.
+    /// "codex", "agy" or "local".
     with: String,
     turns: Vec<Turn>,
 }
@@ -68,24 +68,27 @@ pub async fn call(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let raw = if matches!(req.with.as_str(), "codex" | "agy") {
-        team::cli_on(&CALL, &req.with, &brief(&req), 90).await
-    } else {
-        let (cfg, key) = ai::load_active_provider(&state.pool)
+    // The learner's words go to exactly the model they picked, or nowhere.
+    let raw = match req.with.as_str() {
+        "codex" | "agy" => team::cli_on(&CALL, &req.with, &brief(&req), 90).await,
+        "local" => {
+            let (cfg, key) = ai::load_local_provider(&state.pool)
+                .await
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+            ai::call_provider_chat_opts(
+                cfg.kind,
+                &cfg.base_url,
+                &cfg.endpoint_path,
+                &cfg.model,
+                key.as_deref(),
+                PERSONA,
+                vec![("user", brief(&req))],
+                600,
+                90,
+            )
             .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        ai::call_provider_chat_opts(
-            cfg.kind,
-            &cfg.base_url,
-            &cfg.endpoint_path,
-            &cfg.model,
-            key.as_deref(),
-            PERSONA,
-            vec![("user", brief(&req))],
-            600,
-            90,
-        )
-        .await
+        }
+        _ => return Err(StatusCode::BAD_REQUEST),
     }
     // Provider errors can quote what was sent, so keep them out of the log.
     .map_err(|_| {

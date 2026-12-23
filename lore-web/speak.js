@@ -22,11 +22,9 @@
     return {box,abort,stops,close};
   }
   async function say(view,text,lang,slow) {
-    const {request,device}=window.loreVoice;
-    if(device[lang]) {
-      const u=new SpeechSynthesisUtterance(text);u.lang=device[lang];u.rate=slow?.7:1;
-      return new Promise(done=>{u.onend=u.onerror=done;speechSynthesis.speak(u);view.abort.signal.addEventListener('abort',done);});
-    }
+    const {request,device,localRead}=window.loreVoice;
+    // Only an offline voice on this device, never one that sends the text away.
+    if(device[lang])return localRead(text,lang,slow,view.abort.signal);
     const data=await request({text:text.slice(0,500),lang,slow},view.abort.signal);
     if(view.abort.signal.aborted)return;
     const audio=new Audio('data:audio/wav;base64,'+data.wav);
@@ -38,48 +36,61 @@
   // Records until the speaker goes quiet, moving five bars with their voice.
   async function listen(view,bars,button) {
     const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
-    if(view.abort.signal.aborted){stream.getTracks().forEach(t=>t.stop());return null;}
-    const context=new AudioContext();
-    await context.resume();
-    const meter=context.createAnalyser();meter.fftSize=512;
-    context.createMediaStreamSource(stream).connect(meter);
-    const recorder=new MediaRecorder(stream);
-    const chunks=[];
-    recorder.ondataavailable=e=>chunks.push(e.data);
-    const samples=new Float32Array(meter.fftSize);
-    const started=performance.now();
-    let spoke=0,quiet=0,frame,tapped=false;
-    const stop=()=>{if(recorder.state!=='inactive')recorder.stop();};
-    view.stops.add(stop);
-    // Done sends the recording even when it was too soft to register.
-    button.onclick=()=>{tapped=true;stop();};
-    button.textContent='Done';
-    bars.classList.add('live');
-    const done=new Promise(resolve=>recorder.onstop=resolve);
-    recorder.start();
-    const tick=()=>{
-      meter.getFloatTimeDomainData(samples);
-      const level=Math.sqrt(samples.reduce((a,v)=>a+v*v,0)/samples.length);
-      const now=performance.now();
-      [...bars.children].forEach((bar,i)=>{
-        const sway=.6+.4*Math.abs(Math.sin(now/110+i*1.7));
-        bar.style.height=Math.min(64,8+level*600*sway*(1-Math.abs(i-2)*.2))+'px';
-      });
-      if(level>.008){spoke=now;quiet=0;}else if(spoke&&!quiet)quiet=now;
-      if((quiet&&now-quiet>1200)||(!spoke&&now-started>6000)||now-started>12000)return stop();
-      frame=requestAnimationFrame(tick);
-    };
-    tick();
-    await done;
-    cancelAnimationFrame(frame);
-    stream.getTracks().forEach(t=>t.stop());
-    context.close();
-    view.stops.delete(stop);
-    button.onclick=null;
-    bars.classList.remove('live');
-    [...bars.children].forEach(bar=>bar.style.height='');
-    if(view.abort.signal.aborted||!(spoke||tapped))return null;
-    return window.loreVoice.pcm(new Blob(chunks,{type:recorder.mimeType}));
+    let context,recorder,frame,timer,tapped=false,left=false;
+    const stop=()=>{if(recorder&&recorder.state!=='inactive')recorder.stop();};
+    const release=()=>{stop();stream.getTracks().forEach(t=>t.stop());};
+    // Leaving the app ends the recording and throws it away.
+    const hidden=()=>{if(document.hidden){left=true;release();}};
+    view.stops.add(release);
+    document.addEventListener('visibilitychange',hidden);
+    try {
+      if(view.abort.signal.aborted)return null;
+      context=new AudioContext();
+      await context.resume();
+      if(view.abort.signal.aborted||left)return null;
+      const meter=context.createAnalyser();meter.fftSize=512;
+      context.createMediaStreamSource(stream).connect(meter);
+      recorder=new MediaRecorder(stream);
+      const chunks=[];
+      recorder.ondataavailable=e=>chunks.push(e.data);
+      const samples=new Float32Array(meter.fftSize);
+      const started=performance.now();
+      let spoke=0,quiet=0;
+      // Done sends the recording even when it was too soft to register.
+      button.onclick=()=>{tapped=true;stop();};
+      button.textContent='Done';
+      bars.classList.add('live');
+      const done=new Promise(resolve=>recorder.onstop=resolve);
+      recorder.start();
+      // A timer, because animation frames pause while the screen is off.
+      timer=setTimeout(stop,12000);
+      const tick=()=>{
+        meter.getFloatTimeDomainData(samples);
+        const level=Math.sqrt(samples.reduce((a,v)=>a+v*v,0)/samples.length);
+        const now=performance.now();
+        [...bars.children].forEach((bar,i)=>{
+          const sway=.6+.4*Math.abs(Math.sin(now/110+i*1.7));
+          bar.style.height=Math.min(64,8+level*600*sway*(1-Math.abs(i-2)*.2))+'px';
+        });
+        if(level>.008){spoke=now;quiet=0;}else if(spoke&&!quiet)quiet=now;
+        if((quiet&&now-quiet>1200)||(!spoke&&now-started>6000))return stop();
+        frame=requestAnimationFrame(tick);
+      };
+      tick();
+      await done;
+      if(view.abort.signal.aborted||left||!(spoke||tapped))return null;
+      return await window.loreVoice.pcm(new Blob(chunks,{type:recorder.mimeType}));
+    } finally {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      release();
+      context?.close();
+      view.stops.delete(release);
+      document.removeEventListener('visibilitychange',hidden);
+      button.onclick=null;
+      bars.classList.remove('live');
+      [...bars.children].forEach(bar=>bar.style.height='');
+    }
   }
   function fiveBars(parent) {
     const bars=el(parent,'div','talk-bars');

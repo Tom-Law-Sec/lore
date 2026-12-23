@@ -148,7 +148,7 @@
   }
   let current;
   const mounted = new Map();
-  window.loreVoice={request,pcm,detect,names,device};
+  window.loreVoice={request,pcm,detect,names,device,localRead};
   function detect(text, course) {
     if (/[ぁ-ヿ]/u.test(text) && /japanese|hiragana|日本語/i.test(course))return 'ja';
     const hint = Object.keys(names).find(k=>course.toLowerCase().includes(names[k].toLowerCase()));
