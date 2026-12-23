@@ -11,7 +11,10 @@ use axum::{
 use sha2::{Digest, Sha256};
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 use subtle::ConstantTimeEq;
@@ -28,6 +31,8 @@ struct Access {
 struct Sessions {
     path: PathBuf,
     map: Mutex<Secrets>,
+    /// A change that has not reached disk yet, retried on the next request.
+    unsaved: AtomicBool,
 }
 /// A device stays signed in this long after it was last used.
 const SESSION_SECS: u64 = 90 * 86_400;
@@ -59,14 +64,17 @@ impl Sessions {
         Self {
             path,
             map: Mutex::new(map),
+            unsaved: AtomicBool::new(false),
         }
     }
 
     /// False when the change did not reach disk and would not survive a restart.
     fn save(&self, map: &Secrets) -> bool {
-        secret_file::save(&self.path, map)
+        let saved = secret_file::save(&self.path, map)
             .inspect_err(|e| eprintln!("sessions: {e}"))
-            .is_ok()
+            .is_ok();
+        self.unsaved.store(!saved, Ordering::Relaxed);
+        saved
     }
 
     fn add(&self, token: &str, now: u64) {
@@ -88,6 +96,9 @@ impl Sessions {
     /// Whether the token is signed in. Use pushes its expiry back, saved weekly.
     fn check(&self, token: &str, now: u64) -> bool {
         let mut map = self.map.lock().unwrap();
+        if self.unsaved.load(Ordering::Relaxed) {
+            self.save(&map);
+        }
         let id = hash(token);
         let Some(until) = map.get(&id).map(|v| expiry(v)).filter(|t| *t > now) else {
             return false;
@@ -101,16 +112,9 @@ impl Sessions {
 
     fn remove(&self, token: &str) -> bool {
         let mut map = self.map.lock().unwrap();
-        let id = hash(token);
-        let Some(until) = map.remove(&id) else {
-            return true;
-        };
-        if self.save(&map) {
-            return true;
-        }
-        // Still on disk, so keep it signed in here too and let the next try save.
-        map.insert(id, until);
-        false
+        // Signed out at once, even when the disk refuses. False until it is written.
+        map.remove(&hash(token));
+        self.save(&map)
     }
 }
 fn matches_key(a: &str, b: &str) -> bool {
@@ -294,9 +298,10 @@ fn devices_stay_signed_in_until_logout_expiry_or_a_new_key() {
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir(&path).unwrap();
     assert!(!restarted.remove("phone"));
+    assert!(!restarted.check("phone", t), "revoked even though unsaved");
     assert!(!restarted.remove("phone"), "a retry must not claim success");
     std::fs::remove_dir(&path).unwrap();
-    assert!(restarted.remove("phone"));
+    assert!(!restarted.check("phone", t), "this request writes it");
     assert!(!Sessions::load(path.clone(), "k1").check("phone", t));
     restarted.add("phone", t);
     assert!(!Sessions::load(path.clone(), "k2").check("phone", t));
