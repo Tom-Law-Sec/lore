@@ -77,8 +77,9 @@ pub async fn draw(
         180,
     )
     .await
-    .map_err(|e| {
-        eprintln!("word art: {e}");
+    // Provider errors can quote addresses and reply bodies, so keep them out of the log.
+    .map_err(|_| {
+        eprintln!("word art: model call failed");
         StatusCode::BAD_GATEWAY
     })?;
     let svg = clean(&raw).ok_or(StatusCode::BAD_GATEWAY)?;

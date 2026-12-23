@@ -199,3 +199,23 @@ test('NewPipe only seeks, resumes and replays within the assigned clip', async (
   await video.evaluate(v=>v.remove());
   await expect(slider).toHaveCount(0);
 });
+
+test('a failed NewPipe clip plays in a full-screen box, bounded to the clip', async ({page})=>{
+  await page.route('**/vendor/dash.all.min.js',route=>route.fulfill({contentType:'text/javascript',body:`
+    function MediaPlayer(){
+      let fail;
+      return {create:()=>({on(e,f){fail=f;},reset(){},initialize(){setTimeout(fail,0);}})};
+    }
+    MediaPlayer.events={ERROR:'error'};
+    window.dashjs={MediaPlayer};
+  `}));
+  await page.route('https://www.youtube-nocookie.com/**',route=>route.fulfill({contentType:'text/html',body:'clip'}));
+  await page.goto('/study');
+  await page.evaluate(()=>{
+    document.body.insertAdjacentHTML('beforeend','<article class="video-card"><div><video data-start="62" data-end="95" class="lore-newpipe" data-manifest="/api/newpipe/abcdefghijk/clip.mpd"></video></div></article>');
+  });
+  await page.getByRole('button',{name:'Play clip here'}).click();
+  await expect(page.locator('.clip-box iframe')).toHaveAttribute('src',/embed\/abcdefghijk\?.*start=62&end=95$/);
+  await page.getByRole('button',{name:'Close clip'}).click();
+  await expect(page.locator('.clip-box')).toHaveCount(0);
+});

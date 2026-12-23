@@ -129,6 +129,35 @@
       bar?.remove();
       status.remove();
     });
+    // YouTube's own player, limited to the assigned seconds, over the whole screen.
+    function inApp(){
+      player?.reset();
+      const box=document.createElement('div');
+      box.className='clip-box';
+      box.style.cssText='position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column';
+      const close=document.createElement('button');
+      close.type='button';
+      close.textContent='Close clip';
+      close.className='btn btn-ghost';
+      close.style.cssText='margin:12px;align-self:flex-end';
+      close.onclick=()=>{
+        if(document.fullscreenElement===box)document.exitFullscreen().catch(()=>{});
+        box.remove();
+      };
+      const frame=document.createElement('iframe');
+      frame.title='YouTube clip';
+      // The page sends no referrer, and YouTube refuses to embed without one.
+      frame.referrerPolicy='strict-origin-when-cross-origin';
+      frame.allow='autoplay; encrypted-media; fullscreen';
+      frame.allowFullscreen=true;
+      frame.style.cssText='flex:1;width:100%;border:0';
+      frame.src='https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&playsinline=1&rel=0&start='+
+        Math.floor(position)+(bounded?'&end='+Math.ceil(end):'');
+      box.append(close,frame);
+      video.parentElement.append(box);
+      box.requestFullscreen?.().catch(()=>{});
+      close.focus();
+    }
     function failed(){
       if(!video.isConnected)return;
       status.textContent='NewPipe could not play this clip. ';
@@ -136,7 +165,11 @@
       retry.type='button';
       retry.textContent='Try again';
       retry.onclick=()=>{active.get(video)?.();active.delete(video);attach(video);};
-      status.append(retry,' or open YouTube.');
+      const here=document.createElement('button');
+      here.type='button';
+      here.textContent='Play clip here';
+      here.onclick=inApp;
+      status.append(here,' ',retry,' or open YouTube outside Lore.');
     }
     status.textContent='Loading NewPipe…';
     try {

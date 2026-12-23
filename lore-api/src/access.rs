@@ -62,10 +62,11 @@ impl Sessions {
         }
     }
 
-    fn save(&self, map: &Secrets) {
-        if let Err(e) = secret_file::save(&self.path, map) {
-            eprintln!("sessions: {e}");
-        }
+    /// False when the change did not reach disk and would not survive a restart.
+    fn save(&self, map: &Secrets) -> bool {
+        secret_file::save(&self.path, map)
+            .inspect_err(|e| eprintln!("sessions: {e}"))
+            .is_ok()
     }
 
     fn add(&self, token: &str, now: u64) {
@@ -98,11 +99,9 @@ impl Sessions {
         true
     }
 
-    fn remove(&self, token: &str) {
+    fn remove(&self, token: &str) -> bool {
         let mut map = self.map.lock().unwrap();
-        if map.remove(&hash(token)).is_some() {
-            self.save(&map);
-        }
+        map.remove(&hash(token)).is_none() || self.save(&map)
     }
 }
 fn matches_key(a: &str, b: &str) -> bool {
@@ -146,8 +145,8 @@ async fn guard(State(state): State<Arc<Access>>, req: Request, next: Next) -> Re
         if !state.sessions.check(presented, now()) {
             return StatusCode::UNAUTHORIZED.into_response();
         }
-        if path == "/api/logout" {
-            state.sessions.remove(presented);
+        if path == "/api/logout" && !state.sessions.remove(presented) {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
     }
     let mut response = next.run(req).await;
