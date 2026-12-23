@@ -35,8 +35,9 @@
   }
   // Records until the speaker goes quiet, moving five bars with their voice.
   async function listen(view,bars,button) {
+    if(document.hidden)return null;
     const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
-    let context,recorder,frame,timer,tapped=false,left=false;
+    let context,recorder,frame,timer,tapped=false,left=document.hidden;
     const stop=()=>{if(recorder&&recorder.state!=='inactive')recorder.stop();};
     const release=()=>{stop();stream.getTracks().forEach(t=>t.stop());};
     // Leaving the app ends the recording and throws it away.
@@ -44,7 +45,7 @@
     view.stops.add(release);
     document.addEventListener('visibilitychange',hidden);
     try {
-      if(view.abort.signal.aborted)return null;
+      if(view.abort.signal.aborted||left)return null;
       context=new AudioContext();
       await context.resume();
       if(view.abort.signal.aborted||left)return null;
