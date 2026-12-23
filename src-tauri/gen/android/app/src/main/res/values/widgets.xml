@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="w_continue">Continue learning</string>
+  <string name="w_continue_about">Pick up your next lesson.</string>
+  <string name="w_daily">Daily goal</string>
+  <string name="w_daily_about">Today’s XP and lessons.</string>
+  <string name="w_streak">Streak</string>
+  <string name="w_streak_about">Your streak and this week.</string>
+  <string name="w_cards">Flashcards</string>
+  <string name="w_cards_about">Revise due cards here.</string>
+  <string name="w_courses">Courses</string>
+  <string name="w_courses_about">Progress across courses.</string>
+  <string name="w_question">Question of the day</string>
+  <string name="w_question_about">One question from your lessons.</string>
+  <string name="w_heatmap">Learning heatmap</string>
+  <string name="w_heatmap_about">The days you studied.</string>
+  <string name="w_quick">Quick learn</string>
+  <string name="w_quick_about">Resume, revise, create or ask.</string>
+</resources>

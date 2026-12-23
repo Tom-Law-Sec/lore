@@ -19,3 +19,6 @@
 @keyframes talk-pop { from { transform: scale(0); } }
 @keyframes talk-fall { to { transform: translateY(105vh) rotate(540deg); } }
 @media (prefers-reduced-motion: reduce) { .talk-party b { display: none; } .talk-tick { animation: none; } }
+.widget-settings { display: grid; gap: 10px; margin: 16px; }
+.widget-settings h2, .widget-settings p { margin: 0; }
+.widget-settings button { font: inherit; font-weight: 800; min-height: 44px; border-radius: 14px; border: 2px solid var(--line); border-bottom-width: 4px; background: var(--surface); color: var(--ink); cursor: pointer; }

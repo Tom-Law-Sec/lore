@@ -28,6 +28,17 @@ Download **lore-v32-android-arm64.apk** from Releases on an ARM64 Android device
 
 The new Android package installs separately from older development versions. Sync your old device before moving. Confirm your courses appear on the new installation before removing any older app. Local-only data cannot migrate automatically.
 
+## Android home screen widgets
+
+The Android app has eight widgets: Continue learning, Daily goal, Streak, Flashcards, Courses, Question of the day, Learning heatmap and Quick learn.
+
+* **Add one:** open **Me → Home screen widgets** and press **Add**, or hold your home screen, choose **Widgets** and find Lore.
+* **Change course:** tap the course name on the widget and pick another. Each widget keeps its own course.
+* **Customise:** hold the widget and tap the pencil. Set the course, pinned courses, light or dark theme, button colour and background strength.
+* **Resize:** hold the widget and drag its handles. Larger sizes show more.
+
+Widgets work offline from what the app last saved. A flashcard rating made on a widget is scheduled the next time you open Lore. Widgets show course names, questions and cards to anyone who can see your home screen.
+
 ## Add a teacher
 
 Open **Me → AI Providers**. Choose a local OpenAI-compatible endpoint reachable from the server, or configure a provider account. A model is required for generating courses. The installer does not download a model or activate paid services. For a local engine, set a context length of at least 16,384 tokens, and 32,768 if it fits. Some engines default to 4,096 and silently drop the teaching rules. **Test connection** warns you when it can tell. See [Choosing a model](docs/teaching-methods.md#choosing-a-model).

@@ -10,6 +10,7 @@ mod components;
 mod offline;
 mod pages;
 mod state;
+mod widgets;
 
 use leptos::prelude::*;
 use leptos_router::components::{Route, Router, Routes};
@@ -66,6 +67,7 @@ fn start_app() {
         state::connect_progress();
         view! {
             <Router>
+                <widgets::WidgetLink/>
                 <Routes
                     fallback=move || view! {
                         <div class="lore-app not-found">

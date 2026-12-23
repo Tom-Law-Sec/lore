@@ -12,6 +12,8 @@ Lore runs on your own server. The project has no accounts, analytics, advertisin
 | Subscription sign-ins | `~/.local/share/lore/accounts`, managed by the vendor's own command |
 | Terminal practice files | `~/.local/share/lore/terminal` |
 
+Android home screen widgets keep a copy of course names, progress, review cards and questions in the app's private storage and show them on your home screen. They send nothing anywhere.
+
 Voice recordings are checked in memory by the optional local speech service and are not saved.
 
 ## What leaves your server
