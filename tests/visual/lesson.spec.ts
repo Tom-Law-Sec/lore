@@ -11,6 +11,14 @@ import { finishPracticalStage, passTeachStage, seedJapaneseCourse } from './help
 
 test.describe('lesson player (Phase 2 gate)', () => {
   test('plays lesson 1.1 from Path to Lesson Complete', async ({ page }) => {
+    // The fanfare is the only sound built from sawtooth voices.
+    await page.addInitScript(() => {
+      const start = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (when?: number) {
+        if (this.type === 'sawtooth') (window as any).fanfare = ((window as any).fanfare ?? 0) + 1;
+        start.call(this, when);
+      };
+    });
     await seedJapaneseCourse(page);
     await page.locator('.path-start').click();
     await page.getByTestId('lesson-start').click();
@@ -72,6 +80,7 @@ test.describe('lesson player (Phase 2 gate)', () => {
     await expect(page.getByTestId('complete-xp')).toHaveText('60');
     await expect(page.getByTestId('complete-accuracy')).toHaveText('100%');
     await expect(page.getByTestId('complete-time')).toHaveText(/^\d+:\d{2}$/);
+    expect(await page.evaluate(() => (window as any).fanfare)).toBeGreaterThan(5);
     await page.screenshot({ path: 'test-results/phase2-lesson-complete.png' });
 
     // Continue returns to Path

@@ -75,6 +75,59 @@ def comparable(text, lang):
     return clean
 
 
+# Whisper cannot transcribe one or two isolated sounds: it invents whole sentences.
+# For those, ask how well the audio fits the target kana compared with similar kana.
+ROWS = "あいうえお かきくけこ がぎぐげご さしすせそ ざじずぜぞ たちつてと だぢづでど なにぬねの はひふへほ ばびぶべぼ ぱぴぷぺぽ まみむめも や_ゆ_よ らりるれろ わ___を".split()
+
+
+# A single sound is compared with every basic kana; longer words only with near slips.
+GOJUON = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん"
+
+
+def alternatives(target):
+    """The target, then every one-sound slip: same row, same vowel, any vowel or ん."""
+    found = dict.fromkeys([target] + (list(GOJUON) if len(target) == 1 else []))
+    for i, char in enumerate(target):
+        near = "あいうえおん"
+        for row in ROWS:
+            if char in row:
+                near += row + "".join(other[row.index(char)] for other in ROWS[:2] + ROWS[3:4] + ROWS[5:6] + ROWS[7:9] + ROWS[11:14])
+        for swap in near:
+            if swap != "_":
+                found[target[:i] + swap + target[i + 1:]] = None
+    return list(found)
+
+
+def fit_scores(samples, candidates):
+    """Log probability of each kana string given the audio. The audio is encoded once."""
+    from faster_whisper.audio import pad_or_trim
+    from faster_whisper.tokenizer import Tokenizer
+    tokens = Tokenizer(recognizer.hf_tokenizer, True, task="transcribe", language="ja")
+    features = recognizer.feature_extractor(samples)
+    frames = min(features.shape[-1], 3000)
+    encoded = recognizer.encode(pad_or_trim(features))
+    scores = {}
+    for text in candidates:
+        ids = tokens.encode(text)
+        probs = recognizer.model.align(encoded, tokens.sot_sequence, [ids], frames,
+                                       median_filter_width=7)[0].text_token_probs[:len(ids)]
+        scores[text] = float(np.sum(np.log(np.maximum(probs, 1e-9))))
+    return scores
+
+
+def judge_sounds(samples, target):
+    scores = fit_scores(samples, alternatives(target))
+    best = max(scores, key=scores.get)
+    rank = 1 + sum(score > scores[target] for score in scores.values())
+    behind = scores[best] - scores[target]
+    # Thresholds measured on the recorded kana in lore-web/public/kana.
+    if scores[target] > -7 * len(target) and (behind <= 1 or (rank <= 2 and behind <= 2.6)):
+        return {"heard": target, "match": True}
+    if scores[best] <= -5 * len(target):
+        return {"tip": "I couldn't hear that clearly. Say it once, close to the microphone."}
+    return {"heard": best, "match": False, "tip": f"That sounded closer to “{best}”. Listen and try “{target}” again."}
+
+
 def recognize(samples, lang, text, free=False):
     quiet = {"tip": "Too quiet or short. Check the microphone and try again."}
     if len(samples) < 2000:
@@ -86,6 +139,13 @@ def recognize(samples, lang, text, free=False):
     if (rms > .002).sum() < 3:
         return quiet
     samples *= min(8., .9 / max(.001, float(np.max(np.abs(samples)))))
+    # Silence around the speech is what Whisper fills with made-up sentences.
+    loud = np.flatnonzero(rms > max(.002, .08 * rms.max()))
+    voiced = len(loud) * .02
+    samples = samples[max(0, loud[0] - 10) * 320:(loud[-1] + 11) * 320]
+    kana = comparable(text, lang)
+    if lang == "ja" and not free and len(kana) <= 3 and all("ぁ" <= c <= "ゖ" for c in kana):
+        return judge_sounds(samples, kana)
     # Do not prime Whisper with the target. Tight VAD can swallow a single mora.
     short = not free and len(comparable(text, lang)) <= 3
     segments, _ = recognizer.transcribe(samples, language=lang, beam_size=5,
@@ -93,7 +153,8 @@ def recognize(samples, lang, text, free=False):
         vad_filter=not short, vad_parameters={"min_speech_duration_ms": 80, "speech_pad_ms": 280})
     parts = list(segments)
     heard = "".join(s.text for s in parts).strip()
-    if not normalize(heard) or any(s.avg_logprob < -1 or s.no_speech_prob > .7 for s in parts):
+    # Nobody says more than about 12 written characters a second.
+    if not normalize(heard) or len(normalize(heard)) > 12 * voiced + 6 or any(s.avg_logprob < -1 or s.no_speech_prob > .7 for s in parts):
         return {"tip": "I couldn't hear that clearly. Try again in a quieter place."}
     weak = next((w.word.strip() for s in parts for w in (s.words or [])
                  if w.probability < .25 and normalize(w.word)), None)
@@ -197,5 +258,5 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     voice = TTS(model_dir="tts", auto_download=False, intra_op_num_threads=3, inter_op_num_threads=1)
     style = voice.get_voice_style("F1")
-    recognizer = WhisperModel("stt", device="cpu", compute_type="int8", cpu_threads=4, local_files_only=True)
+    recognizer = WhisperModel("stt", device="cpu", compute_type="int8", cpu_threads=8, local_files_only=True)
     HTTPServer(("127.0.0.1", 18879), Handler).serve_forever()

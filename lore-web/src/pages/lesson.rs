@@ -53,6 +53,39 @@ export function quiz_cue(correct) {
         });
     } catch { /* Audio is optional. Visual feedback remains available. */ }
 }
+// Short rising brass-like call, then a held chord. Synthesised, so it works offline.
+export function quiz_fanfare() {
+    if (quiz_muted()) return;
+    try {
+        const c = cueContext ??= new AudioContext();
+        if (c.state === 'suspended') c.resume().catch(()=>{});
+        const out=c.createBiquadFilter();
+        out.type='lowpass';
+        out.frequency.value=3200;
+        out.connect(c.destination);
+        const play=(hz,at,length,level)=>{
+            const t=c.currentTime+.05+at;
+            for (const [type,detune,share] of [['triangle',0,1],['sawtooth',6,.28]]) {
+                const osc=c.createOscillator(), gain=c.createGain();
+                osc.type=type;
+                osc.frequency.value=hz;
+                osc.detune.value=detune;
+                gain.gain.setValueAtTime(0,t);
+                gain.gain.linearRampToValueAtTime(level*share,t+.02);
+                gain.gain.setValueAtTime(level*share*.8,t+length*.6);
+                gain.gain.exponentialRampToValueAtTime(.0001,t+length);
+                osc.connect(gain).connect(out);
+                osc.start(t);
+                osc.stop(t+length+.02);
+            }
+        };
+        [[392,0],[523.25,.13],[659.25,.26]].forEach(([hz,at])=>play(hz,at,.18,.09));
+        play(783.99,.39,.34,.1);
+        play(659.25,.72,.16,.08);
+        [523.25,659.25,783.99,1046.5].forEach(hz=>play(hz,.9,1.3,.055));
+        play(130.81,.9,1.3,.09);
+    } catch { /* Audio is optional. */ }
+}
 export function lore_lesson_now_ms() { return Date.now(); }
 export function lore_lesson_prefers_reduced_motion() {
     try {
@@ -75,6 +108,7 @@ extern "C" {
     fn quiz_muted() -> bool;
     fn quiz_set_muted(value: bool);
     fn quiz_cue(correct: bool);
+    fn quiz_fanfare();
     fn lore_lesson_now_ms() -> f64;
     fn lore_lesson_prefers_reduced_motion() -> bool;
     fn lore_lesson_timeout(ms: u32, cb: &Closure<dyn FnMut()>);
@@ -1100,6 +1134,7 @@ fn LessonComplete(
     let pip_state = RwSignal::new(PipState::Complete);
     let pip_trigger = RwSignal::new(None::<PipTrigger>);
     let reduced = lore_lesson_prefers_reduced_motion();
+    quiz_fanfare();
     let display_xp = RwSignal::new(if reduced { xp } else { 0 });
 
     if !reduced && xp > 0 {

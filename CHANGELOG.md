@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.38
+
+* A victory fanfare plays when you finish a lesson. The quiz mute button silences it too.
+* Saying one or two Japanese sounds is now checked against similar kana, so it no longer comes back as an unrelated sentence. Server change.
+
 ## 0.1.37
 
 * Widgets are colourful, with a colour for each kind. Pick a colour, or the plain light or dark look, in widget settings.

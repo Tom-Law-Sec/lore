@@ -30,15 +30,30 @@ class VoiceTests(unittest.TestCase):
             self.assertNotIn("match", lv.recognize(signal, "ja", "あ"))
         self.model.transcribe.assert_not_called()
 
+    def test_short_sounds_are_scored_not_transcribed(self):
+        def fits(heard, score):
+            return lambda _, candidates: {c: score if c == heard else -12. for c in candidates}
+        with patch.object(lv, "fit_scores", fits("う", -1.)):
+            self.assertTrue(lv.recognize(self.samples, "ja", "う")["match"])
+            wrong = lv.recognize(self.samples, "ja", "お")
+            self.assertEqual((wrong["heard"], wrong["match"]), ("う", False))
+        with patch.object(lv, "fit_scores", fits("う", -9.)):
+            self.assertNotIn("heard", lv.recognize(self.samples, "ja", "お"))
+        self.model.transcribe.assert_not_called()
+
+    def test_impossibly_long_transcript_is_rejected(self):
+        self.transcript("ご視聴ありがとうございました" * 3)
+        self.assertNotIn("heard", lv.recognize(self.samples, "ja", "おはようございます"))
+
     def test_kana(self):
-        for heard, target in [("シ", "し"), ("ｶｷｸｹｺ", "かきくけこ")]:
+        for heard, target in [("シリトリ", "しりとり"), ("ｶｷｸｹｺ", "かきくけこ")]:
             self.transcript(heard)
             self.assertTrue(lv.recognize(self.samples, "ja", target)["match"])
         self.assertNotIn("initial_prompt", self.model.transcribe.call_args.kwargs)
 
     def test_no_unreliable_pass(self):
-        self.transcript("カ", .12)
-        self.assertNotIn("match", lv.recognize(self.samples, "ja", "か"))
+        self.transcript("カキクケ", .12)
+        self.assertNotIn("match", lv.recognize(self.samples, "ja", "かきくけ"))
 
     def test_specific_hint(self):
         self.transcript("かきこけこ")
