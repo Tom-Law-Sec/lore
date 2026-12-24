@@ -4,7 +4,7 @@ A self-hosted learning app for one learner. Build a course with your own AI prov
 
 ## Start here
 
-Use the **Releases** section of this repository. Download `lore-server-linux-x86_64.tar.gz` and `SHA256SUMS` to your server. The first public package supports Linux x86-64 with glibc 2.39 or newer, such as Debian 13 or Ubuntu 24.04. Use a dedicated non-root account. Install Bash, Python 3, OpenSSL, curl, ca-certificates, tar and a working user systemd session.
+Use the **Releases** section of this repository. From release `lore-v32`, the latest with a server bundle, download `lore-server-linux-x86_64.tar.gz` and `SHA256SUMS` to your server. The first public package supports Linux x86-64 with glibc 2.39 or newer, such as Debian 13 or Ubuntu 24.04. Use a dedicated non-root account. Install Bash, Python 3, OpenSSL, curl, ca-certificates, tar and a working user systemd session.
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
@@ -24,7 +24,7 @@ Choose one HTTPS setup. You can run it instead of the local setup above.
 * **Private network** — Install [Tailscale](https://tailscale.com/download) on both devices, sign in and enable HTTPS for the tailnet. On a dedicated host with no other service using Serve on port 443, run `./install.sh --tailscale`. This calls [Tailscale Serve](https://tailscale.com/kb/1312/serve) in the background. Your server account needs permission to configure Serve. Restrict access to your devices.
 * **Existing HTTPS proxy** — Run `./install.sh --https https://learn.example.org`, substituting your own HTTPS origin without a trailing slash. Reverse-proxy the entire site to `http://127.0.0.1:8880`. Use a valid TLS certificate, preserve Origin and Authorization headers and disable request body and authorization logging. Keep the proxy private. The installer does not change DNS, firewall or proxy configuration.
 
-Download **lore-v32-android-arm64.apk** from Releases on an ARM64 Android device. Install it, open Lore and enter the printed HTTPS address and the same server access key. In a desktop browser, open that HTTPS address and enter the key. If the machine must run without an interactive login, ask its administrator to enable systemd lingering for the dedicated account.
+Download **lore-v40-android-arm64.apk** from Releases on an ARM64 Android device. Install it, open Lore and enter the printed HTTPS address and the same server access key. In a desktop browser, open that HTTPS address and enter the key. If the machine must run without an interactive login, ask its administrator to enable systemd lingering for the dedicated account.
 
 The new Android package installs separately from older development versions. Sync your old device before moving. Confirm your courses appear on the new installation before removing any older app. Local-only data cannot migrate automatically.
 
