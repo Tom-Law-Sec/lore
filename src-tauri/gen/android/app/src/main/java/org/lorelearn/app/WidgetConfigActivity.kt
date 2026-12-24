@@ -77,8 +77,9 @@ class WidgetConfigActivity : Activity() {
         })
       }
     }
-    choose("Theme", "theme", listOf("app", "light", "dark"), listOf("Same as the app", "Light", "Dark"), "app")
-    choose("Colour", "accent", Render.accents.keys.toList(), Render.accents.keys.map { it.replaceFirstChar(Char::uppercase) }, "teal")
+    choose("Look", "look", listOf("colour", "app", "light", "dark"), listOf("Colourful", "Same as the app", "Light", "Dark"), "colour")
+    val tints = listOf("") + Render.accents.keys
+    choose("Colour", "tint", tints, listOf("Automatic") + Render.accents.keys.map { it.replaceFirstChar(Char::uppercase) }, "")
     label("Background strength")
     list.addView(SeekBar(this).apply {
       max = 255

@@ -13,6 +13,7 @@ import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
@@ -82,16 +83,44 @@ enum class Kind(val label: String) {
   }
 }
 
-class Palette(val card: Int, val ink: Int, val muted: Int, val track: Int, val accent: Int)
+/** `gradient` is 0 for the plain light and dark looks. */
+class Palette(val card: Int, val ink: Int, val muted: Int, val track: Int, val accent: Int, val gradient: Int = 0)
+
+private class Tint(val gradient: Int, val deep: Long)
 
 object Render {
   val accents = linkedMapOf("teal" to 0xFF14B8A6, "amber" to 0xFFFFB020, "purple" to 0xFF7C5CFF, "blue" to 0xFF3B82F6, "green" to 0xFF58CC02)
 
-  private fun palette(c: Context, id: Int, snapshot: JSONObject?): Palette {
-    val theme = Store.get(c, id, "theme", "app").let { if (it == "app") snapshot?.optString("theme").orEmpty() else it }
+  private val tints = mapOf(
+    "teal" to Tint(R.drawable.w_grad_teal, 0xFF096A61), "blue" to Tint(R.drawable.w_grad_blue, 0xFF1C4BA8),
+    "amber" to Tint(R.drawable.w_grad_orange, 0xFF9E3D08), "purple" to Tint(R.drawable.w_grad_purple, 0xFF4F2DB3),
+    "green" to Tint(R.drawable.w_grad_green, 0xFF255C02), "pink" to Tint(R.drawable.w_grad_pink, 0xFF962555),
+    "indigo" to Tint(R.drawable.w_grad_indigo, 0xFF2E358A), "sky" to Tint(R.drawable.w_grad_sky, 0xFF0E5472),
+  )
+
+  /** Each kind of widget has its own colour until one is picked for it. */
+  private fun own(kind: Kind) = when (kind) {
+    Kind.CONTINUE -> "teal"
+    Kind.DAILY -> "blue"
+    Kind.STREAK -> "amber"
+    Kind.CARDS -> "purple"
+    Kind.COURSES -> "green"
+    Kind.QUESTION -> "pink"
+    Kind.HEATMAP -> "indigo"
+    Kind.QUICK -> "sky"
+  }
+
+  private fun palette(c: Context, kind: Kind, id: Int, snapshot: JSONObject?): Palette {
+    val look = Store.get(c, id, "look", "colour")
+    val picked = Store.get(c, id, "tint")
+    if (look == "colour") {
+      val tint = tints.getValue(picked.ifEmpty { own(kind) })
+      return Palette(tint.deep.toInt(), 0xFFFFFFFF.toInt(), 0xE6FFFFFF.toInt(), 0x45FFFFFF, 0xFFFFE066.toInt(), tint.gradient)
+    }
+    val theme = if (look == "app") snapshot?.optString("theme").orEmpty() else look
     val night = c.resources.configuration.uiMode and 0x30 == 0x20
     val dark = theme == "dark" || (theme != "light" && night)
-    val accent = (accents[Store.get(c, id, "accent", "teal")] ?: 0xFF14B8A6).toInt()
+    val accent = (accents[picked] ?: 0xFF14B8A6).toInt()
     return if (dark) Palette(0xFF1C1F2B.toInt(), 0xFFF2F3F7.toInt(), 0xFFA9AEC2.toInt(), 0xFF353949.toInt(), accent)
     else Palette(0xFFFFFFFF.toInt(), 0xFF2B2D42.toInt(), 0xFF6B7085.toInt(), 0xFFE3E5EB.toInt(), accent)
   }
@@ -123,7 +152,7 @@ object Render {
 
   fun views(c: Context, kind: Kind, id: Int, options: Bundle): RemoteViews {
     val snapshot = Store.snapshot(c)
-    val p = palette(c, id, snapshot)
+    val p = palette(c, kind, id, snapshot)
     val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 160)
     val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 160)
     return Builder(c, kind, id, p, snapshot, width, height).build()
@@ -165,13 +194,14 @@ object Render {
       v.setImageViewBitmap(R.id.w_picture, bitmap)
       v.setContentDescription(R.id.w_picture, description)
     }
-    fun row(value: String, click: PendingIntent?, colour: Int = p.ink, fill: Int = p.track) {
+    fun row(value: String, click: PendingIntent?, colour: Int = p.ink, fill: Int = 0) {
       val item = RemoteViews(c.packageName, R.layout.w_row)
       item.setTextViewText(R.id.w_row_text, value)
       item.setTextColor(R.id.w_row_text, colour)
-      item.setInt(R.id.w_row_bg, "setColorFilter", fill)
       item.setImageViewResource(R.id.w_row_bg, R.drawable.w_chip)
-      item.setInt(R.id.w_row_bg, "setImageAlpha", 120)
+      val colourful = p.gradient != 0
+      item.setInt(R.id.w_row_bg, "setColorFilter", if (fill != 0) fill else if (colourful) -1 else p.track)
+      item.setInt(R.id.w_row_bg, "setImageAlpha", if (fill == -1) 255 else if (colourful) 56 else 120)
       if (click != null) item.setOnClickPendingIntent(R.id.w_row, click)
       v.addView(R.id.w_rows, item)
     }
@@ -182,17 +212,24 @@ object Render {
         buttons = RemoteViews(c.packageName, R.layout.w_line).also { v.addView(R.id.w_buttons, it) }
         perRow = 0
       }
+      val colourful = p.gradient != 0
       val item = RemoteViews(c.packageName, if (primary) R.layout.w_btn else R.layout.w_btn_alt)
       item.setTextViewText(R.id.w_btn_text, label)
       item.setOnClickPendingIntent(R.id.w_btn_text, click)
       if (!primary) item.setTextColor(R.id.w_btn_text, p.ink)
-      else item.setInt(R.id.w_btn_text, "setBackgroundResource", when (Store.get(c, id, "accent", "teal")) {
-        "amber" -> R.drawable.w_lip_amber
-        "purple" -> R.drawable.w_lip_purple
-        "blue" -> R.drawable.w_lip_blue
-        "green" -> R.drawable.w_lip_green
-        else -> R.drawable.w_lip
-      })
+      val face = when {
+        colourful -> if (primary) R.drawable.w_lip_white else R.drawable.w_lip_ghost
+        !primary -> 0
+        else -> when (Store.get(c, id, "tint")) {
+          "amber" -> R.drawable.w_lip_amber
+          "purple" -> R.drawable.w_lip_purple
+          "blue" -> R.drawable.w_lip_blue
+          "green" -> R.drawable.w_lip_green
+          else -> R.drawable.w_lip
+        }
+      }
+      if (face != 0) item.setInt(R.id.w_btn_text, "setBackgroundResource", face)
+      if (colourful && primary) item.setTextColor(R.id.w_btn_text, p.card)
       buttons?.addView(R.id.w_line, item)
       perRow++
     }
@@ -220,13 +257,19 @@ object Render {
     }
 
     fun build(): RemoteViews {
-      v.setInt(R.id.w_bg, "setColorFilter", p.card)
+      v.setImageViewResource(R.id.w_bg, if (p.gradient != 0) p.gradient else R.drawable.w_card)
+      v.setInt(R.id.w_bg, "setColorFilter", if (p.gradient != 0) 0 else p.card)
       v.setInt(R.id.w_bg, "setImageAlpha", Store.get(c, id, "alpha", "255").toInt())
       v.removeAllViews(R.id.w_rows)
       v.removeAllViews(R.id.w_buttons)
       for (view in listOf(R.id.w_head, R.id.w_course, R.id.w_title, R.id.w_big, R.id.w_sub, R.id.w_bar, R.id.w_picture))
         v.setViewVisibility(view, View.GONE)
       v.setOnClickPendingIntent(R.id.w_root, go("/"))
+      // Pip stays out of the smallest sizes, and holds still when animations are off.
+      val room = width >= 110 && height >= 110
+      val still = Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+      v.setViewVisibility(R.id.w_pip, if (room && !still) View.VISIBLE else View.GONE)
+      v.setViewVisibility(R.id.w_pip_still, if (room && still) View.VISIBLE else View.GONE)
       if (snapshot == null) {
         title("Open Lore once")
         sub("Your progress appears here.")
@@ -281,7 +324,7 @@ object Render {
       val gap = (0..(freezes + 1)).firstOrNull { day(-it) == last }
       val count = if (gap == null) 0 else snapshot.optInt("streak")
       if (width < 110) {
-        big("$count", AMBER)
+        big("$count", if (p.gradient != 0) p.accent else AMBER)
         return
       }
       head("Streak")
@@ -356,8 +399,8 @@ object Render {
       options.forEachIndexed { index, option ->
         when {
           answered == null -> row(option, does("answer", "$key|$index"))
-          index == correct -> row("✓ $option", null, p.ink, GREEN)
-          index == answered -> row("✗ $option", null, p.ink, RED)
+          index == correct -> row("✓ $option", null, if (p.gradient != 0) 0xFF1F6B02.toInt() else p.ink, if (p.gradient != 0) -1 else GREEN)
+          index == answered -> row("✗ $option", null, if (p.gradient != 0) 0xFFB3121B.toInt() else p.ink, if (p.gradient != 0) -1 else RED)
           tall -> row(option, null, p.muted)
         }
       }
@@ -406,7 +449,7 @@ object Render {
       val line = paint(p.track).apply { style = Paint.Style.STROKE; strokeWidth = 24f; strokeCap = Paint.Cap.ROUND }
       val box = RectF(16f, 16f, 184f, 184f)
       canvas.drawOval(box, line)
-      line.color = if (done >= goal) GREEN else p.accent
+      line.color = if (done >= goal && p.gradient == 0) GREEN else p.accent
       canvas.drawArc(box, -90f, 360f * minOf(done, goal) / goal, false, line)
       val label = paint(p.ink).apply { textAlign = Paint.Align.CENTER; textSize = 48f; isFakeBoldText = true }
       canvas.drawText("${done * 100 / goal}%", 100f, 118f, label)
@@ -426,8 +469,8 @@ object Render {
         cubicTo(76f, 58f, 86f, 30f, 100f, 6f)
         close()
       }
-      canvas.drawPath(shape, paint(if (lit) AMBER else p.track))
-      val label = paint(if (lit) 0xFFFFFFFF.toInt() else p.ink).apply { textAlign = Paint.Align.CENTER; textSize = 72f; isFakeBoldText = true }
+      canvas.drawPath(shape, paint(if (!lit) p.track else if (p.gradient != 0) p.accent else AMBER))
+      val label = paint(if (!lit) p.ink else if (p.gradient != 0) p.card else 0xFFFFFFFF.toInt()).apply { textAlign = Paint.Align.CENTER; textSize = 72f; isFakeBoldText = true }
       canvas.drawText("$count", 100f, 160f, label)
       return out
     }

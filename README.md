@@ -24,7 +24,7 @@ Choose one HTTPS setup. You can run it instead of the local setup above.
 * **Private network** — Install [Tailscale](https://tailscale.com/download) on both devices, sign in and enable HTTPS for the tailnet. On a dedicated host with no other service using Serve on port 443, run `./install.sh --tailscale`. This calls [Tailscale Serve](https://tailscale.com/kb/1312/serve) in the background. Your server account needs permission to configure Serve. Restrict access to your devices.
 * **Existing HTTPS proxy** — Run `./install.sh --https https://learn.example.org`, substituting your own HTTPS origin without a trailing slash. Reverse-proxy the entire site to `http://127.0.0.1:8880`. Use a valid TLS certificate, preserve Origin and Authorization headers and disable request body and authorization logging. Keep the proxy private. The installer does not change DNS, firewall or proxy configuration.
 
-Download **lore-v40-android-arm64.apk** from Releases on an ARM64 Android device. Install it, open Lore and enter the printed HTTPS address and the same server access key. In a desktop browser, open that HTTPS address and enter the key. If the machine must run without an interactive login, ask its administrator to enable systemd lingering for the dedicated account.
+Download **lore-v41-android-arm64.apk** from Releases on an ARM64 Android device. Install it, open Lore and enter the printed HTTPS address and the same server access key. In a desktop browser, open that HTTPS address and enter the key. If the machine must run without an interactive login, ask its administrator to enable systemd lingering for the dedicated account.
 
 The new Android package installs separately from older development versions. Sync your old device before moving. Confirm your courses appear on the new installation before removing any older app. Local-only data cannot migrate automatically.
 
@@ -34,7 +34,7 @@ The Android app has eight widgets: Continue learning, Daily goal, Streak, Flashc
 
 * **Add one:** open **Me → Home screen widgets** and press **Add**, or hold your home screen, choose **Widgets** and find Lore.
 * **Change course:** tap the course name on the widget and pick another. Each widget keeps its own course.
-* **Customise:** hold the widget and tap the pencil. Set the course, pinned courses, light or dark theme, button colour and background strength.
+* **Customise:** hold the widget and tap the pencil. Set the course, pinned courses, look (colourful, light or dark), colour and background strength.
 * **Resize:** hold the widget and drag its handles. Larger sizes show more.
 
 Widgets work offline from what the app last saved. A flashcard rating made on a widget is scheduled the next time you open Lore. Widgets show course names, questions and cards to anyone who can see your home screen.
