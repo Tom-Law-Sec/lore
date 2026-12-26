@@ -181,6 +181,12 @@ pub fn StudyPage() -> impl IntoView {
                 </button>
             </form>
 
+            <button type="button" class="study-start" data-study-start="true"
+                data-course-id=move || catalog.get().active_course().id.clone()
+                data-title=move || catalog.get().active_course().title.clone()>
+                <Icon icon=icondata::LuBookOpen />"Practise with Pip using a topic or your notes"
+            </button>
+
             {move || notice.get().map(|msg| view! {
                 <p class="screen-notice" role="status">{msg}</p>
             })}
@@ -655,40 +661,199 @@ pub fn LibraryPage() -> impl IntoView {
     }
 }
 
+// A request belongs to a specific conversation. Returning to the Pip tab while
+// it is running reattaches the controls instead of starting another request.
+#[wasm_bindgen::prelude::wasm_bindgen(inline_js = "
+let serial = 0;
+const pending = new Map();
+export function pip_send(url, body, cb) {
+    const id = ++serial;
+    const ctrl = new AbortController();
+    pending.set(id, ctrl);
+    const timer = setTimeout(() => ctrl.abort(), 365000);
+    fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body, signal:ctrl.signal})
+        .then(async r => [r.ok, r.status, await r.text()])
+        .catch(() => [false, 0, JSON.stringify({error:ctrl.signal.aborted ?
+            'Pip timed out. Try a shorter question.' : 'Could not reach your Lore server.'})])
+        .then(result => {
+            clearTimeout(timer);
+            pending.delete(id);
+            cb(id, ...result);
+        });
+    return id;
+}
+export function pip_cancel(id) { pending.get(id)?.abort(); }
+")]
+extern "C" {
+    fn pip_send(url: &str, body: &str, cb: &Closure<dyn FnMut(u32, bool, u16, String)>) -> u32;
+    fn pip_cancel(id: u32);
+}
+
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+struct PipChat {
+    turns: Vec<(String, String)>,
+    last: Option<PipTutorReply>,
+    draft: String,
+    unsent: Vec<String>,
+}
+
+impl PipChat {
+    fn title(&self) -> String {
+        let label = self.turns.first().map(|t| &t.0).unwrap_or(&self.draft);
+        if label.is_empty() {
+            "Unsent question".to_owned()
+        } else {
+            label.chars().take(48).collect()
+        }
+    }
+
+    fn context(&self) -> Vec<(String, String)> {
+        // Keep the summary in the conversation, never in the system prompt.
+        // Extract short excerpts locally so no second model call is needed.
+        let first = self.turns.len().saturating_sub(7);
+        let mut history = Vec::new();
+        if first > 0 {
+            let mut topics = String::from("Earlier questions (excerpts)");
+            let mut points = String::from("Earlier replies (excerpts)");
+            for (q, a) in &self.turns[..first] {
+                topics.push('\n');
+                topics.extend(q.chars().take(60));
+                points.push('\n');
+                points.extend(a.chars().take(100));
+            }
+            history.push((topics, points));
+        }
+        history.extend(self.turns[first..].iter().map(|(q, a)| {
+            (
+                q.chars().take(900).collect(),
+                a.chars().take(1200).collect(),
+            )
+        }));
+        history
+    }
+}
+
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+struct PipSession {
+    current: PipChat,
+    previous: Vec<PipChat>,
+    #[serde(skip)]
+    pending: Option<(u32, String)>,
+    #[serde(skip)]
+    error: Option<String>,
+}
+
+impl PipSession {
+    fn load(key: &str) -> Self {
+        let data = crate::state::lore_storage_get(key).unwrap_or_default();
+        serde_json::from_str(&data).unwrap_or_else(|_| Self {
+            current: PipChat {
+                // Older versions stored a flat list of question/answer pairs.
+                turns: serde_json::from_str(&data).unwrap_or_default(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+    }
+
+    fn save(&self, key: &str) {
+        if let Ok(data) = serde_json::to_string(self) {
+            crate::state::lore_storage_set(key, &data);
+        }
+    }
+
+    fn switch(&mut self, index: Option<usize>) {
+        let next = index.map(|i| self.previous.remove(i)).unwrap_or_default();
+        let old = std::mem::replace(&mut self.current, next);
+        if !old.turns.is_empty() || !old.unsent.is_empty() || !old.draft.is_empty() {
+            self.previous.insert(0, old);
+            self.previous.truncate(5);
+        }
+        self.error = None;
+    }
+
+    fn recover(&mut self, msg: String) {
+        if self.current.draft.is_empty() {
+            self.current.draft = msg;
+        } else if self.current.draft != msg {
+            self.current.unsent.insert(0, msg);
+            self.current.unsent.truncate(3);
+        }
+    }
+}
+
+thread_local! {
+    static PIP_PENDING: std::cell::RefCell<std::collections::HashMap<String, ArcRwSignal<PipSession>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
 #[component]
 pub fn PipTutorPage() -> impl IntoView {
     let catalog = use_course_catalog();
     let game_state = use_game_state();
     let pip_state = RwSignal::new(PipState::Idle);
     let pip_trigger = RwSignal::new(None::<PipTrigger>);
-    let prompt_input = RwSignal::new(String::new());
-    let active_reply = RwSignal::new(None::<PipTutorReply>);
-    let error_msg = RwSignal::new(None::<String>);
-    let sending = RwSignal::new(false);
-    let history = RwSignal::new(Vec::<(String, String)>::new());
     let history_key =
         Memo::new(move |_| format!("lore.pip.v1.{}", catalog.get().active_course().id));
-    Effect::new(move |_| {
-        history.set(
-            crate::state::lore_storage_get(&history_key.get())
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or_default(),
-        );
-        active_reply.set(None);
-        error_msg.set(None);
+    let session = Memo::new(move |_| {
+        let key = history_key.get();
+        PIP_PENDING.with_borrow(|map| {
+            map.get(&key)
+                .cloned()
+                .unwrap_or_else(|| ArcRwSignal::new(PipSession::load(&key)))
+        })
     });
+    let sending = Memo::new(move |_| session.get().with(|s| s.pending.is_some()));
+    let active_reply = Memo::new(move |_| session.get().with(|s| s.current.last.clone()));
+    let error_msg = Memo::new(move |_| session.get().with(|s| s.error.clone()));
+    let draft = move || {
+        session
+            .get_untracked()
+            .with_untracked(|s| s.current.draft.clone())
+    };
+    let edit = move |f: &dyn Fn(&mut PipSession)| {
+        if sending.get_untracked() {
+            return;
+        }
+        session.get_untracked().update(|s| {
+            f(s);
+            s.save(&history_key.get_untracked());
+        });
+    };
+    Effect::new(move |_| {
+        if sending.get() {
+            pip_state.set(PipState::Thinking);
+        } else if error_msg.get().is_some()
+            || active_reply.get().is_some_and(|r| r.refused_direct_answer)
+        {
+            pip_trigger.set(Some(PipTrigger::Wrong));
+            pip_state.set(PipState::Idle);
+        } else if active_reply.get().is_some() {
+            pip_state.set(PipState::Talking);
+        } else {
+            pip_state.set(PipState::Idle);
+        }
+    });
+    let stop = move || {
+        let key = history_key.get_untracked();
+        session.get_untracked().update(|s| {
+            if let Some((id, message)) = s.pending.take() {
+                PIP_PENDING.with_borrow_mut(|map| {
+                    map.remove(&key);
+                });
+                pip_cancel(id);
+                s.recover(message);
+                s.save(&key);
+            }
+        });
+    };
 
     let ask_pip = move |raw: String, want_diagram: bool| {
         let trimmed = raw.trim().to_string();
         if trimmed.is_empty() || sending.get_untracked() {
             return;
         }
-        prompt_input.set(String::new());
-        sending.set(true);
-        active_reply.set(None);
-        error_msg.set(None);
-        pip_state.set(PipState::Thinking);
-
+        let chat = session.get_untracked();
         let course = catalog.get_untracked().active_course();
         let key = history_key.get_untracked();
         let current_context = course
@@ -718,52 +883,50 @@ pub fn PipTutorPage() -> impl IntoView {
             current_context,
             completed_lessons,
             want_diagram,
-            history: history.get_untracked(),
+            history: chat.with_untracked(|s| s.current.context()),
             is_active_quiz: false,
         };
         let payload = serde_json::to_string(&req).unwrap_or_default();
         let url = resolve_api_url("/api/ai/tutor");
-        let user_msg = trimmed;
-
-        let cb = Closure::once(move |ok: bool, status: u16, body: String| {
-            sending.set(false);
-            if ok && let Ok(reply) = serde_json::from_str::<PipTutorReply>(&body) {
-                // Save first. The learner may have left this screen or course while
-                // the model was thinking, and the reply should still be there.
-                let mut saved: Vec<(String, String)> = crate::state::lore_storage_get(&key)
-                    .and_then(|s| serde_json::from_str(&s).ok())
-                    .unwrap_or_default();
-                saved.push((user_msg, reply.explanation.clone()));
-                let extra = saved.len().saturating_sub(8);
-                saved.drain(..extra);
-                if let Ok(json) = serde_json::to_string(&saved) {
-                    crate::state::lore_storage_set(&key, &json);
-                }
-                if history_key.try_get_untracked().as_ref() != Some(&key) {
-                    return;
-                }
-                history.set(saved);
-                if reply.refused_direct_answer {
-                    pip_trigger.set(Some(PipTrigger::Wrong));
-                    pip_state.set(PipState::Idle);
-                } else {
-                    pip_state.set(PipState::Talking);
-                }
-                active_reply.set(Some(reply));
-            } else {
-                pip_trigger.set(Some(PipTrigger::Wrong));
-                pip_state.set(PipState::Idle);
-                if prompt_input
-                    .try_get_untracked()
-                    .is_some_and(|s| s.is_empty())
-                {
-                    prompt_input.set(user_msg);
-                }
-                error_msg.set(Some(extract_api_error(status, &body)));
+        let sender = chat.clone();
+        let source_key = key.clone();
+        let cb = Closure::once(move |id: u32, ok: bool, status: u16, body: String| {
+            // An aborted fetch can still settle after a new question starts.
+            if !sender.with_untracked(|s| s.pending.as_ref().is_some_and(|p| p.0 == id)) {
+                return;
             }
+            PIP_PENDING.with_borrow_mut(|map| {
+                map.remove(&source_key);
+            });
+            sender.update(|s| {
+                let Some((_, msg)) = s.pending.take() else {
+                    return;
+                };
+                if ok && let Ok(reply) = serde_json::from_str::<PipTutorReply>(&body) {
+                    let turns = &mut s.current.turns;
+                    turns.push((msg, reply.explanation.clone()));
+                    turns.drain(..turns.len().saturating_sub(20));
+                    s.current.last = Some(reply);
+                } else {
+                    s.recover(msg);
+                    s.error = Some(extract_api_error(status, &body));
+                }
+                s.save(&source_key);
+            });
         });
-        lore_fetch_json(&url, "POST", &payload, 365_000, &cb);
+        let id = pip_send(&url, &payload, &cb);
         cb.forget();
+        chat.update(|s| {
+            if raw == s.current.draft {
+                s.current.draft.clear();
+            }
+            s.pending = Some((id, trimmed));
+            s.current.last = None;
+            s.error = None;
+        });
+        PIP_PENDING.with_borrow_mut(|map| {
+            map.insert(key, chat);
+        });
     };
 
     let prompts = [
@@ -784,7 +947,29 @@ pub fn PipTutorPage() -> impl IntoView {
     view! {
         <div class="screen pip-tutor">
             <h1 class="screen-title">"Pip"</h1>
-            <p class="screen-sub">"Live AI tutor & visual explainers — ask anything"</p>
+            <div class="pip-chat-tools">
+                <select
+                    class="ta-input"
+                    aria-label="Recent chats for this course on this device"
+                    prop:value="active"
+                    disabled=move || sending.get()
+                    on:change=move |ev| {
+                        if let Ok(index) = event_target_value(&ev).parse::<usize>() {
+                            edit(&|s| if index < s.previous.len() {s.switch(Some(index));});
+                            event_target::<leptos::web_sys::HtmlSelectElement>(&ev).set_value("active");
+                        }
+                    }
+                >
+                    <option value="active">{move || session.get().with(|s| {
+                        if s.current.turns.is_empty() {"Current chat".to_string()} else {s.current.title()}
+                    })}</option>
+                    {move || session.get().with(|s| s.previous.iter().enumerate().map(|(i,c)| {
+                        view!{ <option value=i.to_string()>{c.title()}</option> }
+                    }).collect_view())}
+                </select>
+                <button class="chip" disabled=move || sending.get()
+                    on:click=move |_| edit(&|s| s.switch(None))>"New chat"</button>
+            </div>
 
             <div class="pip-tutor-stage">
                 <Pip state=pip_state.read_only() trigger=pip_trigger />
@@ -805,33 +990,56 @@ pub fn PipTutorPage() -> impl IntoView {
             </div>
 
             <div class="pip-drawer-compose">
-                <input
-                    type="text"
+                <textarea
+                    rows="2"
+                    maxlength="12000"
+                    data-dictation="tutor"
                     class="ta-input"
                     data-testid="pip-tab-input"
                     placeholder="Ask Pip anything..."
                     aria-label="Your question for Pip"
-                    prop:value=move || prompt_input.get()
-                    on:input=move |ev| prompt_input.set(event_target_value(&ev))
+                    prop:value=move || session.get().with(|s| s.current.draft.clone())
+                    on:input=move |ev| session.get_untracked().update_untracked(|s| s.current.draft=event_target_value(&ev))
+                    on:change=move |_| session.get_untracked().with_untracked(|s| s.save(&history_key.get_untracked()))
                     on:keydown=move |ev: leptos::ev::KeyboardEvent| {
-                        if ev.key() == "Enter" {
+                        if ev.key() == "Enter" && !ev.shift_key() && !ev.is_composing() && !sending.get_untracked() {
                             ev.prevent_default();
-                            ask_pip(prompt_input.get_untracked(), false);
+                            ask_pip(draft(), false);
                         }
                     }
-                />
+                ></textarea>
+                <div data-mic-for="tutor"></div>
                 <button
                     type="button"
                     class="btn btn-amber pip-send-btn"
                     data-testid="pip-tab-send"
-                    disabled=move || sending.get()
-                    on:click=move |_| ask_pip(prompt_input.get_untracked(), false)
+                    on:click=move |_| if sending.get_untracked() {stop();} else {ask_pip(draft(), false);}
                 >
-                    {move || if sending.get() { "..." } else { "ASK" }}
+                    {move || if sending.get() { "Stop" } else { "ASK" }}
                 </button>
             </div>
 
+            {move || session.get().with(|s| s.current.unsent.iter().enumerate().map(|(i, msg)| {
+                view!{
+                    <div class="pip-unsent">
+                        <strong>"Unsent draft"</strong>
+                        <p>{msg.clone()}</p>
+                        <button class="chip" disabled=move || sending.get() on:click=move |_| {
+                            edit(&|s| {
+                                let message = s.current.unsent.remove(i);
+                                let typed = std::mem::replace(&mut s.current.draft, message);
+                                if !typed.is_empty() {s.current.unsent.insert(i, typed);}
+                            });
+                        }>"Restore draft"</button>
+                        <button class="chip" disabled=move || sending.get() on:click=move |_| {
+                            edit(&|s| {s.current.unsent.remove(i);});
+                        }>"Discard"</button>
+                    </div>
+                }
+            }).collect_view())}
+
             <div class="lab-term-chips" aria-label="Quick prompts">
+                <button type="button" class="chip" data-pip-prompts="true">"Prompt library"</button>
                 {prompts
                     .into_iter()
                     .map(|(label, query)| {
@@ -840,6 +1048,7 @@ pub fn PipTutorPage() -> impl IntoView {
                             <button
                                 type="button"
                                 class="chip"
+                                disabled=move || sending.get()
                                 on:click=move |_| ask_pip(query.to_string(), want_d)
                             >
                                 {label}
@@ -857,16 +1066,16 @@ pub fn PipTutorPage() -> impl IntoView {
                 </div>
             })}
 
-            {move || (!history.get().is_empty()).then(||view!{
-                <details class="pip-msg-bot">
-                    <summary>"Recent questions on this device"</summary>
-                    {move || history.get().into_iter().rev().map(|(q,a)|view!{<strong>{q}</strong><p style="white-space:pre-wrap">{a}</p>}).collect_view()}
-                    <button class="btn btn-ghost" on:click=move |_| {
-                        crate::state::lore_storage_set(&history_key.get_untracked(),"[]");
-                        history.set(vec![]);active_reply.set(None);
-                    }>"Clear conversation"</button>
-                </details>
-            })}
+            <details class="pip-msg-bot pip-history">
+                <summary>"Recent questions on this device"</summary>
+                <p>"Lore keeps up to five previous chats for this course and the last 20 replies in each."</p>
+                {move || session.get().with(|s| s.current.turns.iter().rev().map(|(q,a)|view!{
+                    <strong>{q.clone()}</strong><p>{a.clone()}</p>
+                }).collect_view())}
+                <button class="btn btn-ghost" disabled=move || sending.get() on:click=move |_| {
+                    edit(&|s| {s.current=PipChat::default();s.error=None;});
+                }>"Clear conversation"</button>
+            </details>
             {move || active_reply.get().map(|r| view! {
                 <div class="pip-msg-bot" data-testid="pip-tab-reply">
                     <div class="pip-msg-bot-head">

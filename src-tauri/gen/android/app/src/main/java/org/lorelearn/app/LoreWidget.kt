@@ -29,6 +29,15 @@ object Store {
   fun snapshot(c: Context): JSONObject? =
     prefs(c).getString("snapshot", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
   fun saveSnapshot(c: Context, json: String) = prefs(c).edit().putString("snapshot", json).apply()
+  // Keep the user's launcher styling but discard course IDs, answers, queued
+  // ratings and all other learner data together before redrawing the widgets.
+  @Synchronized fun clearLearner(c: Context) {
+    val p = prefs(c)
+    val edit = p.edit()
+    val appearance = Regex("""w\d+\.(look|tint|alpha)""")
+    p.all.keys.filterNot(appearance::matches).forEach { edit.remove(it) }
+    edit.commit()
+  }
   fun get(c: Context, id: Int, key: String, fallback: String = "") = prefs(c).getString("w$id.$key", fallback) ?: fallback
   fun set(c: Context, id: Int, key: String, value: String) = prefs(c).edit().putString("w$id.$key", value).apply()
   fun forget(c: Context, id: Int) {
@@ -271,8 +280,8 @@ object Render {
       v.setViewVisibility(R.id.w_pip, if (room && !still) View.VISIBLE else View.GONE)
       v.setViewVisibility(R.id.w_pip_still, if (room && still) View.VISIBLE else View.GONE)
       if (snapshot == null) {
-        title("Open Lore once")
-        sub("Your progress appears here.")
+        title("Connect to Lore")
+        sub("Open the app to show progress.")
         return v
       }
       when (kind) {
@@ -516,7 +525,10 @@ abstract class LoreWidget(private val kind: Kind) : AppWidgetProvider() {
       return
     }
     if (intent.action != "org.lorelearn.app.WIDGET") return
-    val id = intent.getIntExtra("id", 0)
+    // The launcher may deliver a tap sent just before the user disconnected.
+    if (Store.snapshot(context) == null) return
+    val id = intent.getIntExtra("id", AppWidgetManager.INVALID_APPWIDGET_ID)
+    if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
     val arg = intent.getStringExtra("arg").orEmpty()
     fun set(key: String, value: String) = Store.set(context, id, key, value)
     when (intent.getStringExtra("verb")) {

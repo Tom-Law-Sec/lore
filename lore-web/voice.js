@@ -454,7 +454,7 @@
           status.textContent='Pip is checking your phrase…';
           try {
             const audio=await pcm(new Blob(parts,{type:parts[0]?.type}));
-            const result=await request({text:target,lang:select.value,audio},signal);
+            const result=await request({text:target,lang:select.value,audio,free},signal);
             if(signal.aborted) return;
             if(free) {
               done(signal,result.heard?'Check the transcript before asking Pip.':result.tip);

@@ -13,10 +13,10 @@
  *   - RUNTIME (versioned): every other static file, cache-first on first use.
  *
  * Bump VERSION when a stable-name file changes. The activate handler deletes
- * every cache that is not the current PRECACHE/RUNTIME pair.
+ * obsolete Lore caches and leaves other applications on the origin alone.
  */
 
-const VERSION = 'lore-v42';
+const VERSION = 'lore-v43';
 const PRECACHE = `${VERSION}-precache`;
 const RUNTIME = `${VERSION}-runtime`;
 
@@ -65,7 +65,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== PRECACHE && key !== RUNTIME)
+            .filter(key => /^lore-v\d+-(precache|runtime)$/.test(key) && key !== PRECACHE && key !== RUNTIME)
             .map((key) => caches.delete(key)),
         ),
       )
@@ -77,16 +77,18 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
 
   // Only handle same-origin static GETs; NEVER cache or intercept API / health requests!
-  if (request.method !== 'GET') return;
+  if (request.method !== 'GET' || request.headers.has('Authorization')) return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname === '/health' || url.pathname.startsWith('/lore/api/')) return;
 
   // The page names the current bundles. Snippets change without a new name. A
   // stored copy of either could pair an old file with a new app.
+  const cachedAsset = async key => (await caches.match(key,{cacheName:PRECACHE})) ||
+    caches.match(key,{cacheName:RUNTIME});
   const page = request.mode === 'navigate';
   if (page || url.pathname.includes('/snippets/')) {
-    const stored = () => caches.match(page ? './' : request);
+    const stored = () => cachedAsset(page ? './' : request);
     event.respondWith(
       fetch(request, { signal: AbortSignal.timeout(5000) })
         .then(async (fresh) => (fresh.ok ? fresh : (await stored()) || fresh))
@@ -96,14 +98,15 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => {
+    cachedAsset(request).then((cached) => {
       if (cached) return cached;
 
       return fetch(request)
         .then((response) => {
           // Cache successful basic responses so the app works offline after
           // this first online load. Ignore opaque/cross-origin and errors.
-          if (response && response.status === 200 && response.type === 'basic') {
+          if (response && response.status === 200 && response.type === 'basic' &&
+              !/\b(no-store|private)\b/i.test(response.headers.get('Cache-Control')||'')) {
             const copy = response.clone();
             caches.open(RUNTIME).then((cache) => cache.put(request, copy));
           }

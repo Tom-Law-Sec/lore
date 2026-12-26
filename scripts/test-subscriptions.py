@@ -95,10 +95,26 @@ with tempfile.TemporaryDirectory() as directory:
             raise AssertionError('missing authentication')
         except HTTPError as error:
             assert error.code == 401
+            assert error.headers.get('Cache-Control') == 'no-store'
         auth=request.Request(base+'/api/session',method='POST',headers={'Authorization':'Bearer '+secret})
         token=json.load(request.urlopen(auth))['session']
         for name in ['codex', 'agy']:
             check('http://' + addr, name)
+        headers = {'Authorization': 'Bearer ' + token}
+        try:
+            request.urlopen(request.Request(base+'/api/logout', headers=headers))
+            raise AssertionError('logout requires POST')
+        except HTTPError as error:
+            assert error.code == 405
+        with request.urlopen(request.Request(base+'/api/courses', headers=headers)) as response:
+            assert response.status == 200
+        with request.urlopen(request.Request(base+'/api/logout', method='POST', headers=headers)) as response:
+            assert response.status == 204
+        try:
+            request.urlopen(request.Request(base+'/api/courses', headers=headers))
+            raise AssertionError('logout did not end session')
+        except HTTPError as error:
+            assert error.code == 401
     finally:
         api.terminate()
         api.wait()

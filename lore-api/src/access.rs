@@ -77,8 +77,11 @@ impl Sessions {
         saved
     }
 
-    fn add(&self, token: &str, now: u64) {
+    /// Only acknowledge a pairing once it will survive a restart. In particular
+    /// a failed attempt at the device limit must not evict an existing device.
+    fn add(&self, token: &str, now: u64) -> bool {
         let mut map = self.map.lock().unwrap();
+        let previous = map.clone();
         map.retain(|k, v| k == KEY_ENTRY || expiry(v) > now);
         while map.len() > MAX_DEVICES {
             let oldest = map
@@ -90,7 +93,11 @@ impl Sessions {
             map.remove(&oldest);
         }
         map.insert(hash(token), (now + SESSION_SECS).to_string());
-        self.save(&map);
+        if self.save(&map) {
+            return true;
+        }
+        *map = previous;
+        false
     }
 
     /// Whether the token is signed in. Use pushes its expiry back, saved weekly.
@@ -140,7 +147,9 @@ async fn pair(State(state): State<Arc<Access>>, req: Request) -> Response {
     for b in bytes {
         write!(token, "{b:02x}").unwrap();
     }
-    state.sessions.add(&token, now());
+    if !state.sessions.add(&token, now()) {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
     Json(serde_json::json!({"session":token})).into_response()
 }
 async fn guard(State(state): State<Arc<Access>>, req: Request, next: Next) -> Response {
@@ -158,17 +167,17 @@ async fn guard(State(state): State<Arc<Access>>, req: Request, next: Next) -> Re
         if !state.sessions.check(presented, now()) {
             return StatusCode::UNAUTHORIZED.into_response();
         }
-        if path == "/api/logout" && !state.sessions.remove(presented) {
-            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-        }
     }
-    let mut response = next.run(req).await;
-    if api {
-        response
-            .headers_mut()
-            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    next.run(req).await
+}
+
+// Only the POST handler revokes the token. Method mismatches must not sign out a device.
+async fn logout(State(state): State<Arc<Access>>, req: Request) -> StatusCode {
+    if state.sessions.remove(bearer(&req)) {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::INTERNAL_SERVER_ERROR
     }
-    response
 }
 
 // Trunk inlines its loader and our scripts, so scripts need 'unsafe-inline'.
@@ -180,8 +189,12 @@ font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src ht
 frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'";
 
 async fn security_headers(req: Request, next: Next) -> Response {
+    let api = req.uri().path().starts_with("/api/");
     let mut response = next.run(req).await;
     let h = response.headers_mut();
+    if api {
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
     h.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
@@ -275,7 +288,7 @@ pub fn protect(app: Router, addr: std::net::SocketAddr) -> Router {
         sessions,
     });
     app.route("/api/session", post(pair).with_state(state.clone()))
-        .route("/api/logout", post(|| async { StatusCode::NO_CONTENT }))
+        .route("/api/logout", post(logout).with_state(state.clone()))
         .layer(middleware::from_fn_with_state(state, guard))
         .layer(cors)
 }
@@ -297,6 +310,9 @@ fn devices_stay_signed_in_until_logout_expiry_or_a_new_key() {
     // A folder where the file belongs makes every save fail.
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir(&path).unwrap();
+    assert!(!restarted.add("new-phone", t));
+    assert!(!restarted.check("new-phone", t));
+    assert!(restarted.check("phone", t));
     assert!(!restarted.remove("phone"));
     assert!(!restarted.check("phone", t), "revoked even though unsaved");
     assert!(!restarted.remove("phone"), "a retry must not claim success");

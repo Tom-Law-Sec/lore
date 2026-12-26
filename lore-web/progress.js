@@ -2,7 +2,7 @@
 // old copies of the profile. No device clocks are needed for lesson completion.
 (() => {
   const keys={game:'lore.game_state.v1',deck:'lore.srs_deck.v1',watched:'lore.watched_videos.v1',
-    checkpoints:'lore.checkpoints.v1', clips:'lore.clip_positions.v1'};
+    checkpoints:'lore.checkpoints.v1', clips:'lore.clip_positions.v1',study:'lore.study.attempts.v1'};
   const courses='lore.courses.v1';
   const get=(k,fallback)=>JSON.parse(localStorage.getItem(k)??'null')??fallback;
   const put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
@@ -28,7 +28,7 @@
   }
   function snapshot(){
     return {game:get(keys.game,null),deck:get(keys.deck,[]),watched:get(keys.watched,[]),
-      checkpoints:get(keys.checkpoints,{}),clips:positions(),active:get(courses,{}).active_course_id||''};
+      checkpoints:get(keys.checkpoints,{}),clips:positions(),study:get(keys.study,{}),active:get(courses,{}).active_course_id||''};
   }
   function merge(base,local,remote){
     const l=local.game,r=remote.game,b=base?.game;
@@ -97,7 +97,11 @@
     const has=id=>catalog.some(c=>c.id===id);
     const changed=base && has(base.active) && local.active!==base.active;
     const active=(changed && local.active) || remote.active || local.active;
-    return {game:g,deck:[...deck.values()],watched:[...watched].sort(),checkpoints,clips,active};
+    // Independent attempt IDs let two devices practise while offline.
+    const study=Object.fromEntries(Object.entries({...remote.study,...local.study})
+      .sort(([a,x],[b,y])=>y[4]-x[4]||a.localeCompare(b)).slice(0,200));
+    return {game:g,deck:[...deck.values()],watched:[...watched].sort(),checkpoints,clips,active,
+      ...(Object.keys(study).length?{study}:{})};
   }
   let clipSync;
   window.loreClipPosition=(key,position)=>{
@@ -137,7 +141,10 @@
       // A learner can answer another question while the request is in flight.
       const now=snapshot();
       const current=same(now,local)?saved:merge(local,now,saved);
-      for(const [field,key] of Object.entries(keys))if(!same(now[field],current[field]))put(key,current[field]);
+      for(const [field,key] of Object.entries(keys)){
+        const value=current[field]??(field==='study'?{}:undefined);
+        if(value!==undefined&&!same(now[field],value))put(key,value);
+      }
       for(const [k,[position]] of Object.entries(current.clips)){
         if(/^lore\.watch\.[\w-]{11}\.\d+$/.test(k))localStorage.setItem(k,String(position));
       }

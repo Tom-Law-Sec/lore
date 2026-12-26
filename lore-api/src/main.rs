@@ -24,6 +24,8 @@ mod routes;
 mod sandbox;
 mod secret_file;
 mod speech;
+mod study;
+mod study_pdf;
 mod teaching;
 mod team;
 mod word_art;

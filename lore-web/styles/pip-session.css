@@ -1,0 +1,60 @@
+/* Keep Pip's controls on the same spacing and colour scale as Study. */
+.pip-chat-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pip-chat-tools select {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  background-color: var(--surface);
+}
+.pip-chat-tools .chip,
+.pip-chat-tools select,
+.pip-unsent .chip {
+  min-height: 44px;
+}
+.pip-tutor .pip-drawer-compose textarea {
+  font: inherit;
+  line-height: 1.4;
+  min-height: 4.5rem;
+  max-height: 35vh;
+  resize: vertical;
+  white-space: pre-wrap;
+}
+.pip-tutor [data-mic-for="tutor"]:empty {
+  display: none;
+}
+.pip-unsent {
+  border-inline-start: 4px solid var(--amber);
+  padding-inline-start: var(--space-3);
+}
+.pip-unsent .chip {
+  margin-right: var(--space-2);
+}
+.pip-unsent p,
+.pip-history p,
+.pip-history strong {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.pip-unsent p {
+  max-height: 8em;
+  overflow-y: auto;
+  margin-block: var(--space-2);
+}
+.pip-history summary {
+  cursor: pointer;
+  font-weight: 800;
+  min-height: 44px;
+  padding-block: 10px;
+}
+.pip-tutor .pip-history:not([open]) {
+  padding-block: 0;
+}
+.pip-tutor .pip-history[open] {
+  max-height: 55vh;
+  overflow-y: auto;
+}

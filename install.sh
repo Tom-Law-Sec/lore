@@ -31,8 +31,11 @@ if [[ $mode != --foreground ]]; then
   systemctl --user show-environment >/dev/null || fail 'Start a user systemd session or use --foreground.'
   if [[ -e $unit ]] && ! grep -Fxq '# Managed by Lore installer' "$unit"; then fail 'Existing unrelated lore.service found.';fi
 fi
-if ! curl -fsS --max-time 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then :
-elif [[ $mode == --foreground ]] || ! systemctl --user is-active --quiet lore.service; then fail "Port in use. Set LORE_PORT.";fi
+if curl -sS --noproxy '*' --max-time 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
+  if [[ $mode == --foreground || ! -f $unit ]] || ! grep -Fxq "ExecStart=%h/.local/share/lore/current/lore-api 127.0.0.1:$port" "$unit" || ! systemctl --user is-active --quiet lore.service; then
+    fail "Port in use. Set LORE_PORT."
+  fi
+fi
 if [[ ! -d $root/accounts ]]; then
   # Subscription sign-in from the app. The access key protects it. Delete the file to turn it off.
   install -d -m700 "$root" "$root/accounts"
@@ -46,15 +49,13 @@ if [[ ! -e $key ]]; then
   mv -n "$key.new" "$key"
 fi
 chmod 600 "$key"
-grep -Eq '^[0-9a-f]{64}$' "$key" || fail 'Invalid access key. Preserve it and check the installation.'
+[[ $(<"$key") =~ ^[0-9a-fA-F]{64}$ ]] || fail 'Invalid access key. Preserve it and check the installation.'
 stage=$(mktemp -d "$root/release.$(date +%Y%m%d-%H%M%S).XXXX")
 previous=$(readlink "$root/current" || true)
 install -m700 lore-api "$stage/lore-api"
 cp -R web "$stage/web"
 if [[ -d scripts ]]; then cp -R scripts "$stage/scripts";fi
 if [[ -f LICENSE ]]; then cp LICENSE "$stage/LICENSE";fi
-ln -s "$stage" "$stage.link"
-mv -Tf "$stage.link" "$root/current"
 printf 'Your private access key is in %s\n' "$key"
 if [[ $mode == --foreground ]]; then
   cd "$root/data"
@@ -63,7 +64,10 @@ if [[ $mode == --foreground ]]; then
   exec "$stage/lore-api" "127.0.0.1:$port"
 fi
 mkdir -p "$(dirname "$unit")"
-cat > "$unit" <<UNIT
+unit_new=$(mktemp "$unit.XXXXXXXX")
+trap 'rm -f -- "$unit_new"' EXIT
+if [[ -f $unit ]]; then cp "$unit" "$stage/previous.service";fi
+cat > "$unit_new" <<UNIT
 # Managed by Lore installer
 [Unit]
 Description=Lore private learning server
@@ -87,17 +91,24 @@ OOMPolicy=continue
 Restart=on-failure
 RestartSec=5
 UNIT
-if [[ -n $origin ]]; then echo "Environment=LORE_ORIGIN=$origin" >> "$unit";fi
-printf '\n[Install]\nWantedBy=default.target\n' >> "$unit"
-systemctl --user daemon-reload
-systemctl --user enable lore.service
-systemctl --user restart lore.service
-if ! curl -fsS --retry 8 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$port/health" >/dev/null; then
-  if [[ -n $previous && -d $previous ]]; then
-    ln -s "$previous" "$previous.link"
-    mv -Tf "$previous.link" "$root/current"
+if [[ -n $origin ]]; then echo "Environment=LORE_ORIGIN=$origin" >> "$unit_new";fi
+printf '\n[Install]\nWantedBy=default.target\n' >> "$unit_new"
+ln -s "$stage" "$stage.link"
+mv -Tf "$stage.link" "$root/current"
+if ! mv -Tf "$unit_new" "$unit" ||
+   ! systemctl --user daemon-reload ||
+   ! systemctl --user enable lore.service ||
+   ! systemctl --user restart lore.service ||
+   ! curl --noproxy '*' -fsS --retry 8 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$port/health" |
+     python3 -c 'import json,sys; p=json.load(sys.stdin); sys.exit(p.get("service")!="lore-api" or p.get("status")!="ok")'; then
+  if [[ -n $previous && -d $previous && -f $stage/previous.service ]]; then
+    ln -s "$previous" "$stage.link"
+    mv -Tf "$stage.link" "$root/current"
+    cp "$stage/previous.service" "$unit_new"
+    mv -Tf "$unit_new" "$unit"
+    systemctl --user daemon-reload
     systemctl --user restart lore.service
-    fail "The new version did not start, so the previous one is running again. See journalctl --user -u lore.service"
+    fail 'Update failed. Restored the previous release and service settings. Check journalctl --user -u lore.service.'
   fi
   fail 'Lore did not start. See journalctl --user -u lore.service'
 fi

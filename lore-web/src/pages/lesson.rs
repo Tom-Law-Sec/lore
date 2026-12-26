@@ -27,13 +27,25 @@ use crate::state::{
 
 #[wasm_bindgen(inline_js = "
 let cueContext;
+let sessionMute;
 export function quiz_muted() {
+    if (sessionMute !== undefined) return sessionMute;
     try { return localStorage.getItem('lore.quiz.muted') === '1'; } catch { return false; }
 }
 export function quiz_set_muted(value) {
-    try { localStorage.setItem('lore.quiz.muted',value ? '1' : '0'); } catch {}
+    try {
+        localStorage.setItem('lore.quiz.muted',value ? '1' : '0');
+        sessionMute = undefined;
+    } catch { sessionMute = value; }
+    if (value) quiz_stop();
+}
+export function quiz_stop() {
+    const active = cueContext;
+    cueContext = undefined;
+    try { active?.close().catch(()=>{}); } catch {}
 }
 export function quiz_cue(correct) {
+    if (quiz_muted()) return;
     try {
         const c = cueContext ??= new AudioContext();
         if (c.state === 'suspended') c.resume().catch(()=>{});
@@ -107,6 +119,7 @@ export function lore_lesson_clear_interval(id) {
 extern "C" {
     fn quiz_muted() -> bool;
     fn quiz_set_muted(value: bool);
+    fn quiz_stop();
     fn quiz_cue(correct: bool);
     fn quiz_fanfare();
     fn lore_lesson_now_ms() -> f64;
@@ -130,6 +143,7 @@ enum Phase {
     Practical,
     Complete {
         xp: u32,
+        new_cards: usize,
         correct_count: usize,
         total: usize,
         elapsed_secs: u64,
@@ -356,6 +370,9 @@ pub fn LessonPlayer() -> impl IntoView {
     });
 
     let finish_lesson = move || {
+        if matches!(phase.get_untracked(), Phase::Complete { .. }) {
+            return;
+        }
         let elapsed_ms = (lore_lesson_now_ms() - start_ms.get_value()).max(0.0);
         let elapsed_secs = (elapsed_ms / 1000.0).round() as u64;
         let cc = correct_count.get_untracked();
@@ -370,6 +387,7 @@ pub fn LessonPlayer() -> impl IntoView {
         if practice {
             phase.set(Phase::Complete {
                 xp: 0,
+                new_cards: 0,
                 correct_count: cc,
                 total,
                 elapsed_secs,
@@ -387,17 +405,20 @@ pub fn LessonPlayer() -> impl IntoView {
         });
         // Automatically unlock flashcards for this completed lesson in Study.
         let new_cards = course_stored.with_value(|c| cards_for_completed_lesson(c, &lid, now));
+        let mut added = 0;
         if !new_cards.is_empty() {
             srs_deck.update(|deck| {
                 for card in new_cards {
                     if !deck.iter().any(|existing| existing.card_id == card.card_id) {
                         deck.push(card);
+                        added += 1;
                     }
                 }
             });
         }
         phase.set(Phase::Complete {
             xp,
+            new_cards: added,
             correct_count: cc,
             total,
             elapsed_secs,
@@ -462,6 +483,9 @@ pub fn LessonPlayer() -> impl IntoView {
     };
 
     let on_continue = move |_| {
+        if !matches!(phase.get_untracked(), Phase::Feedback { .. }) {
+            return;
+        }
         let next = index.get_untracked() + 1;
         if !practice && (next < total || has_practical) {
             crate::state::save_checkpoint(
@@ -576,6 +600,7 @@ pub fn LessonPlayer() -> impl IntoView {
             if is_complete.get() {
                 let Phase::Complete {
                     xp,
+                    new_cards,
                     correct_count,
                     total,
                     elapsed_secs,
@@ -601,7 +626,7 @@ pub fn LessonPlayer() -> impl IntoView {
                         xp=xp
                         accuracy=accuracy
                         elapsed=format_elapsed(elapsed_secs)
-                        new_cards=total
+                        new_cards=new_cards
                         streak=gs.streak
                         streak_saves=gs.streak_freezes
                     />
@@ -1135,6 +1160,7 @@ fn LessonComplete(
     let pip_trigger = RwSignal::new(None::<PipTrigger>);
     let reduced = lore_lesson_prefers_reduced_motion();
     quiz_fanfare();
+    on_cleanup(quiz_stop);
     let display_xp = RwSignal::new(if reduced { xp } else { 0 });
 
     if !reduced && xp > 0 {
@@ -1156,7 +1182,9 @@ fn LessonComplete(
         });
         let id = lore_lesson_interval(28, &tick);
         interval_id.set_value(id);
-        tick.forget();
+        on_cleanup(move || lore_lesson_clear_interval(id));
+        // Keep the callback alive only as long as this completion screen.
+        let _callback = StoredValue::new_local(tick);
     }
 
     // 24 confetti pieces in Lore palette (reduced-motion safe).
@@ -1245,7 +1273,11 @@ fn LessonComplete(
             </div>
 
             <p class="complete-review-note">
-                {format!("{new_cards} new cards added to your Study reviews. First review due tomorrow.")}
+                {match new_cards {
+                    0 => "No new cards added. Your Study reviews are unchanged.".to_owned(),
+                    1 => "1 new card ready to review in Study.".to_owned(),
+                    n => format!("{n} new cards ready to review in Study."),
+                }}
             </p>
 
             <div class="complete-spacer"></div>

@@ -12,9 +12,15 @@ Lore runs on your own server. The project has no accounts, analytics, advertisin
 | Subscription sign-ins | `~/.local/share/lore/accounts`, managed by the vendor's own command |
 | Terminal practice files | `~/.local/share/lore/terminal` |
 
-Android home screen widgets keep a copy of course names, progress, review cards and questions in the app's private storage and show them on your home screen. They send nothing anywhere.
+Android home screen widgets keep a copy of course names, progress, review cards and questions in the app's private storage and show them on your home screen. They send nothing anywhere. Disconnecting clears this widget copy, course selections and any unapplied ratings. Display preferences remain. Other offline course data remains in the app or browser. Clear site or app data before handing a device to someone else.
+
+Disconnecting forgets the session locally even if the server is unreachable. If Lore cannot confirm sign-out, the old session may still be valid on the server. Rotate the server key to sign all devices out if needed.
 
 Voice recordings are checked in memory by the optional local speech service and are not saved.
+
+Pip chat history and recovered drafts stay in the app or browser on that device. A follow-up can include recent turns and excerpts from earlier messages. Stopping a reply cancels the device request. Your provider may continue processing it. Prompt library usage counts stay on the device. Template links omit your answers and include the site address when copied in a browser.
+
+Study reads plain text, code, DOCX and PPTX locally. Selecting a PDF sends the file to your Lore server for sandboxed extraction in memory. Starting practice sends the selected text and topic to your teacher. Later requests can include that text, submitted working, recent feedback and confidence. The session remains in memory unless you opt to save a copy on this device. Practice history syncs the latest 200 first-attempt records across courses, including the topic or pasted question, correctness, confidence and time. File contents and written answers are excluded from that history.
 
 ## What leaves your server
 

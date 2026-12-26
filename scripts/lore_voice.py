@@ -3,6 +3,7 @@ import base64
 import difflib
 import io
 import json
+import math
 import unicodedata
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -91,7 +92,9 @@ def alternatives(target):
         near = "あいうえおん"
         for row in ROWS:
             if char in row:
-                near += row + "".join(other[row.index(char)] for other in ROWS[:2] + ROWS[3:4] + ROWS[5:6] + ROWS[7:9] + ROWS[11:14])
+                # Include voiced and semi-voiced neighbours such as は, ば and ぱ.
+                column = row.index(char)
+                near += row + "".join(other[column] for other in ROWS)
         for swap in near:
             if swap != "_":
                 found[target[:i] + swap + target[i + 1:]] = None
@@ -111,20 +114,45 @@ def fit_scores(samples, candidates):
         ids = tokens.encode(text)
         probs = recognizer.model.align(encoded, tokens.sot_sequence, [ids], frames,
                                        median_filter_width=7)[0].text_token_probs[:len(ids)]
+        # An empty alignment would otherwise score zero and beat every real candidate.
+        if not ids or len(probs) != len(ids):
+            return {}
         scores[text] = float(np.sum(np.log(np.maximum(probs, 1e-9))))
     return scores
 
 
 def judge_sounds(samples, target):
     scores = fit_scores(samples, alternatives(target))
+    retry = {"tip": "I couldn't hear that clearly. Say it once, close to the microphone."}
+    if target not in scores or len(scores) < 2 or not all(map(math.isfinite, scores.values())):
+        return retry
     best = max(scores, key=scores.get)
+    # Check confidence first. The target is always first in the candidate list,
+    # so max alone would award it a pass on a tie.
+    if scores[best] <= -5 * len(target) or sum(s == scores[best] for s in scores.values()) != 1:
+        return retry
+    if len(target) == 1 and len(samples) <= 2 * RATE and scores[best] < -3:
+        # A tiny isolated sound can be confused with the start of another.
+        # Give the model more context without feeding it the expected answer.
+        top = sorted(scores, key=scores.get, reverse=True)[:3]
+        if scores[best] - scores[top[1]] <= 1:
+            repeated = np.concatenate((samples, np.zeros(int(.15 * RATE), dtype=np.float32), samples))
+            pairs = [c * 2 for c in top]
+            check = fit_scores(repeated, pairs)
+            if set(check) != set(pairs) or not all(map(math.isfinite, check.values())):
+                return retry
+            first, second = sorted(check, key=check.get, reverse=True)[:2]
+            if check[first] <= -10 or check[first] - check[second] < 1:
+                return retry
+            best = first[0]
+            if best == target:
+                return {"heard": best, "match": True}
+            return {"heard": best, "match": False, "tip": f"That sounded closer to “{best}”. Listen and try “{target}” again."}
     rank = 1 + sum(score > scores[target] for score in scores.values())
     behind = scores[best] - scores[target]
     # Thresholds measured on the recorded kana in lore-web/public/kana.
     if scores[target] > -7 * len(target) and (behind <= 1 or (rank <= 2 and behind <= 2.6)):
         return {"heard": target, "match": True}
-    if scores[best] <= -5 * len(target):
-        return {"tip": "I couldn't hear that clearly. Say it once, close to the microphone."}
     return {"heard": best, "match": False, "tip": f"That sounded closer to “{best}”. Listen and try “{target}” again."}
 
 

@@ -34,29 +34,41 @@
       day:game.active_day||'',xp:game.daily_xp||0,goal:game.daily_goal_xp||30,lessons:game.daily_lessons||0,
       days:(game.practice_days||[]).slice(-200)};
   }
-  let timer,sent;
+  let timer,sent,ready=false,locked=false,waiting=[];
   function push() {
     clearTimeout(timer);
+    if(!ready)return;
     const message=JSON.stringify(snapshot());
     if(message!==sent){sent=message;bridge.postMessage(message);}
   }
   const set=Storage.prototype.setItem;
   Storage.prototype.setItem=function(key,value){
     set.call(this,key,value);
-    if(key.startsWith('lore.')){clearTimeout(timer);timer=setTimeout(push,800);}
+    if(ready&&this===localStorage&&String(key).startsWith('lore.')){clearTimeout(timer);timer=setTimeout(push,800);}
   };
   document.addEventListener('visibilitychange',push);
-  let ready=false,waiting=[];
   const deliver=data=>window.dispatchEvent(new CustomEvent('lore-widget',{detail:JSON.stringify(data)}));
   bridge.onmessage=event=>{
+    if(locked)return;
     const data=JSON.parse(event.data);
     if(data.type!=='open')return;
     if(ready)deliver(data);else waiting.push(data);
   };
-  // The app calls this once it can act on what a widget asked for.
-  window.loreWidgetsReady=()=>{ready=true;waiting.splice(0).forEach(deliver);push();bridge.postMessage('{"type":"ready"}');};
-  window.loreWidgetsApplied=ids=>bridge.postMessage(JSON.stringify({type:'applied',ids:JSON.parse(ids)}));
-  window.loreWidgetsAdd=kind=>bridge.postMessage(JSON.stringify({type:'pin',kind}));
+  // App storage can survive logout. A visibility change or a pending write must
+  // never republish it to the launcher from behind the pairing screen.
+  window.loreWidgetsLock=()=>{
+    clearTimeout(timer);
+    ready=false;locked=true;sent=undefined;waiting=[];
+    bridge.postMessage('{"type":"lock"}');
+  };
+  window.loreWidgetsReady=()=>{
+    locked=false;ready=true;
+    bridge.postMessage('{"type":"ready"}');
+    waiting.splice(0).forEach(deliver);
+    push();
+  };
+  window.loreWidgetsApplied=ids=>{if(ready)bridge.postMessage(JSON.stringify({type:'applied',ids:JSON.parse(ids)}));};
+  window.loreWidgetsAdd=kind=>{if(ready)bridge.postMessage(JSON.stringify({type:'pin',kind}));};
 
   // Settings card on the Me page.
   const kinds=[['continue','Continue learning'],['daily','Daily goal'],['streak','Streak'],['cards','Flashcards'],

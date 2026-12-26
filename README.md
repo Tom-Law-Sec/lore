@@ -12,7 +12,7 @@ Demo data shown.
 
 ## Start here
 
-Use the **Releases** section of this repository. From release `lore-v32`, the latest with a server bundle, download `lore-server-linux-x86_64.tar.gz` and `SHA256SUMS` to your server. The first public package supports Linux x86-64 with glibc 2.39 or newer, such as Debian 13 or Ubuntu 24.04. Use a dedicated non-root account. Install Bash, Python 3, OpenSSL, curl, ca-certificates, tar and a working user systemd session.
+Open **Releases → lore-v43** and download `lore-server-linux-x86_64.tar.gz` and `SHA256SUMS` to your server. The package supports Linux x86-64 with glibc 2.39 or newer, such as Debian 13 or Ubuntu 24.04. Use a dedicated non-root account. Install Bash, Python 3, OpenSSL, curl, ca-certificates, tar and a working user systemd session.
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
@@ -32,7 +32,9 @@ Choose one HTTPS setup. You can run it instead of the local setup above.
 * **Private network** — Install [Tailscale](https://tailscale.com/download) on both devices, sign in and enable HTTPS for the tailnet. On a dedicated host with no other service using Serve on port 443, run `./install.sh --tailscale`. This calls [Tailscale Serve](https://tailscale.com/kb/1312/serve) in the background. Your server account needs permission to configure Serve. Restrict access to your devices.
 * **Existing HTTPS proxy** — Run `./install.sh --https https://learn.example.org`, substituting your own HTTPS origin without a trailing slash. Reverse-proxy the entire site to `http://127.0.0.1:8880`. Use a valid TLS certificate, preserve Origin and Authorization headers and disable request body and authorization logging. Keep the proxy private. The installer does not change DNS, firewall or proxy configuration.
 
-Download **lore-v42-android-arm64.apk** from Releases on an ARM64 Android device. Install it, open Lore and enter the printed HTTPS address and the same server access key. In a desktop browser, open that HTTPS address and enter the key. If the machine must run without an interactive login, ask its administrator to enable systemd lingering for the dedicated account.
+Download **lore-v43-android-arm64.apk** from Releases on an ARM64 Android device. Install it, open Lore and enter the printed HTTPS address and the same server access key. In a desktop browser, open that HTTPS address and enter the key. If the machine must run without an interactive login, ask its administrator to enable systemd lingering for the dedicated account.
+
+**Upgrading from v42 or earlier?** Sync pending work and back up your data first. Use the same install mode, port and origin as before with the new server bundle. Install the APK over the previous public version. The APK alone does not update the server or web app. If you run the optional voice service, update its copy of `scripts/lore_voice.py` and restart that service separately.
 
 The new Android package installs separately from older development versions. Sync your old device before moving. Confirm your courses appear on the new installation before removing any older app. Local-only data cannot migrate automatically.
 
@@ -45,13 +47,21 @@ The Android app has eight widgets: Continue learning, Daily goal, Streak, Flashc
 * **Customise:** hold the widget and tap the pencil. Set the course, pinned courses, look (colourful, light or dark), colour and background strength.
 * **Resize:** hold the widget and drag its handles. Larger sizes show more.
 
-Widgets work offline from what the app last saved. A flashcard rating made on a widget is scheduled the next time you open Lore. Widgets show course names, questions and cards to anyone who can see your home screen.
+Widgets work offline from what the app last saved. A flashcard rating made on a widget is scheduled the next time you open Lore. Widgets show course names, questions and cards to anyone who can see your home screen. Open Lore to apply pending ratings before disconnecting. Disconnecting clears the widget content and any unapplied ratings.
 
 ## Add a teacher
 
 Open **Me → AI Providers**. Choose a local OpenAI-compatible endpoint reachable from the server, or configure a provider account. A model is required for generating courses. The installer does not download a model or activate paid services. For a local engine, set a context length of at least 16,384 tokens, and 32,768 if it fits. Some engines default to 4,096 and silently drop the teaching rules. **Test connection** warns you when it can tell. See [Choosing a model](docs/teaching-methods.md#choosing-a-model).
 
 For ChatGPT or Antigravity, install the official Codex or Antigravity command under the service account. New installations allow account linking from the app. On an older one run `touch ~/.local/share/lore/accounts/enabled`. Delete that file to turn linking off. Open **Subscription accounts**, sign in, select your lead or reviewers and save the team. Anthropic does not allow other apps to sign in with a Claude plan. Max, Ultra and Team plans include [monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) that work with a Claude API key. See [Teaching team](docs/teaching-team.md).
+
+## Study with Pip
+
+* **Inside a lesson**, tap the Pip avatar. Choose **Clarify** to restate the task, **Explain** for a different example, or **Hint** for the next step. For written exercises, **Check my working → Use my draft for review** copies your draft into the message for you to edit. Close Pip to return to the same answer. Graded questions keep their answer restrictions.
+* **In Study**, type a topic in the existing practice box, or choose **Practise with Pip using a topic or your notes**. You can learn a topic, check your working, or prepare for an exam. Inspect the proposed steps before starting. Practise one question at a time, rate your confidence and review first attempts under **Practice history**. These checks do not change lesson grades. AI feedback can be wrong.
+* Expand **Use my own study material** to paste or preview notes, source code, DOCX or PPTX. Use your device's file picker to select files from a connected drive. Review the selected excerpt before sending. Pip receives at most 10,000 characters per excerpt. Choose a smaller extract for models with short context windows.
+* For searchable PDFs up to 8 MiB, the Linux host needs `bubblewrap`, working unprivileged user namespaces, `prlimit` from `util-linux`, and `poppler-utils`. PDF import is unavailable if the sandbox cannot start. For scans, extract the text first or paste your notes.
+* **In Pip**, reopen chats for this course or start a new one. Stop a pending reply without losing newer typing. The prompt library lets you personalise a question, preview it and add it to your draft. Dictation uses the optional local speech service. Check the transcript before sending.
 
 ## Optional features
 
@@ -71,7 +81,7 @@ For ChatGPT or Antigravity, install the official Codex or Antigravity command un
 
 Use Rust stable with the wasm32-unknown-unknown target and Trunk 0.22.2. Build the client with `(cd lore-web && trunk build --release)` and the API with `cargo build --locked --release -p lore-api`. Run `cargo test --workspace` and `python3 scripts/test-subscriptions.py`. See [developer setup](docs/web-testing.md) for running the pair. Android uses Tauri 2, Java 21, the Android SDK and NDK. Build with `cargo tauri android build --apk --target aarch64` and sign with your own private signing key.
 
-After changing dependencies, run `python3 scripts/third_party_licenses.py` so the shipped notices stay complete.
+Run `bash scripts/test-installer.sh` on Linux for installer rollback checks and `python3 scripts/test_lore_voice.py` in a Python environment with NumPy for voice checks. After changing dependencies, run `python3 scripts/third_party_licenses.py` so the shipped notices stay complete.
 
 ## Accuracy
 

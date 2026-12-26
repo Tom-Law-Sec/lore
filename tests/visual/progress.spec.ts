@@ -38,6 +38,9 @@ test('devices merge offline completions and retry a lost acknowledgement once',a
       game.completed_lessons.push(id);
       game.xp+=20;
       localStorage.setItem(key,JSON.stringify(game));
+      localStorage.setItem('lore.study.attempts.v1', JSON.stringify({
+        [id]:['example','Fractions',id==='online',70,Date.now()]
+      }));
       dispatchEvent(new Event('online'));
     },id);
     offline=true;
@@ -55,6 +58,9 @@ test('devices merge offline completions and retry a lost acknowledgement once',a
     await expect.poll(()=>web.evaluate(()=>JSON.parse(localStorage.getItem('lore.game_state.v1')!).completed_lessons))
       .toEqual(['offline','online']);
     expect(data.game.xp).toBe(40);
+    expect(Object.keys(data.study).sort()).toEqual(['offline','online']);
+    await expect.poll(()=>web.evaluate(()=>Object.keys(JSON.parse(localStorage.getItem('lore.study.attempts.v1')!)).sort()))
+      .toEqual(['offline','online']);
   } finally {await web.close();await phone.close();}
 });
 

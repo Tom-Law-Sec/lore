@@ -7,6 +7,18 @@ import { test, expect } from '@playwright/test';
 // server-side + browser-side criteria are met. It runs against the local trunk
 // server (127.0.0.1 is a secure context), same origin as the visual baselines.
 
+test('upgrading Lore retires only its own previous caches', async ({page})=>{
+  await page.goto('/manifest.webmanifest');
+  await page.evaluate(async()=>{
+    await caches.open('other-app');
+    await caches.open('lore-v1-runtime');
+  });
+  await page.goto('/gallery');
+  await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
+  await expect.poll(()=>page.evaluate(()=>caches.keys())).not.toContain('lore-v1-runtime');
+  expect(await page.evaluate(()=>caches.keys())).toContain('other-app');
+});
+
 test.describe('PWA installability', () => {
   test.beforeEach(async ({ page }) => {
     // Phase 2 task 3: mount the app via /gallery (the gallery moved off the

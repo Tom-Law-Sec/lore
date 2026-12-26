@@ -15,6 +15,9 @@ pub struct Progress {
     checkpoints: BTreeMap<String, (usize, usize, usize)>,
     #[serde(default)]
     clips: BTreeMap<String, (u32, u64)>,
+    /// Attempt ID -> (course, topic, correct, confidence, time). Never includes submitted work.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    study: BTreeMap<String, (String, String, bool, u8, u64)>,
 }
 
 #[derive(Serialize)]
@@ -61,6 +64,16 @@ pub async fn write(
     Json(c): Json<Change>,
 ) -> Result<StatusCode, StatusCode> {
     if c.mutation.len() != 32
+        || c.data.study.len() > 200
+        || c.data
+            .study
+            .iter()
+            .any(|(id, (course, topic, _, confidence, _))| {
+                id.len() > 64
+                    || course.len() > 512
+                    || topic.chars().count() > 350
+                    || *confidence > 100
+            })
         || !c.mutation.bytes().all(|b| b.is_ascii_hexdigit())
         || !(0..i64::MAX).contains(&c.revision)
     {

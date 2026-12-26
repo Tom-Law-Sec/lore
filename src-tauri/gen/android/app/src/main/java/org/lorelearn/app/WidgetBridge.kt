@@ -19,17 +19,30 @@ class WidgetBridge(private val context: Context) {
   private var course = ""
 
   fun attach(view: WebView) {
+    ready = false
+    page = null
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
     val origins = setOf("http://tauri.localhost", "https://tauri.localhost")
     WebViewCompat.addWebMessageListener(view, "LoreWidgets", origins) { _, message, _: Uri, isMainFrame, reply ->
       if (!isMainFrame) return@addWebMessageListener
-      page = reply
       val json = runCatching { JSONObject(message.data.orEmpty()) }.getOrNull() ?: return@addWebMessageListener
       when (json.optString("type")) {
-        "snapshot" -> { Store.saveSnapshot(context, json.toString()); Render.updateAll(context) }
-        "ready" -> { ready = true; send() }
-        "applied" -> { Store.dropReviews(context, json.getJSONArray("ids")); Render.updateAll(context) }
-        "pin" -> pin(json.optString("kind"))
+        "lock" -> {
+          ready = false
+          page = null
+          path = ""
+          course = ""
+          Store.clearLearner(context)
+          Render.updateAll(context)
+        }
+        "ready" -> { page = reply; ready = true; send() }
+        "snapshot" -> if (ready) { Store.saveSnapshot(context, json.toString()); Render.updateAll(context) }
+        "applied" -> if (ready) {
+          val ids = json.optJSONArray("ids") ?: return@addWebMessageListener
+          Store.dropReviews(context, ids)
+          Render.updateAll(context)
+        }
+        "pin" -> if (ready) pin(json.optString("kind"))
       }
     }
   }
